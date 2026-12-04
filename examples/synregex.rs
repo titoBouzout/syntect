@@ -28,6 +28,8 @@ use syntect::parsing::{Regex, Region};
 
 const ENGINE: &str = if cfg!(feature = "regex-onig") {
     "onig"
+} else if cfg!(feature = "regex-ferroni") {
+    "ferroni"
 } else {
     "fancy"
 };
