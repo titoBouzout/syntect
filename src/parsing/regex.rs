@@ -1210,10 +1210,15 @@ impl Default for Region {
     }
 }
 
-// With both engines on, Oniguruma is the one searched with, and fancy-regex is
-// built for nothing: the `regex_impl` below says so.
-#[cfg(all(feature = "regex-fancy", feature = "regex-onig"))]
+// With more than one engine on, Oniguruma is the one searched with, then
+// Ferroni, and the others are built for nothing: the `regex_impl`s below say so.
+#[cfg(all(
+    feature = "regex-fancy",
+    any(feature = "regex-onig", feature = "regex-ferroni")
+))]
 use fancy_regex as _;
+#[cfg(all(feature = "regex-ferroni", feature = "regex-onig"))]
+use ferroni as _;
 
 #[cfg(feature = "regex-onig")]
 mod regex_impl {
@@ -1320,6 +1325,9 @@ mod regex_impl {
     pub struct Region {
         region: OnigRegion,
     }
+
+    /// `(?i)ss` matches `ß`, as in Oniguruma: see `unfolded`.
+    pub const FOLDS_TO_SEVERAL: bool = true;
 
     pub fn new_region() -> Region {
         Region {
@@ -1432,9 +1440,7 @@ mod regex_impl {
     impl fmt::Debug for Region {
         fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
             let n = self.region.num_regs.max(0) as usize;
-            f.debug_list()
-                .entries((0..n).map(|i| self.pos(i)))
-                .finish()
+            f.debug_list().entries((0..n).map(|i| self.pos(i))).finish()
         }
     }
 }
