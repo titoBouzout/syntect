@@ -1307,7 +1307,7 @@ mod regex_impl {
     };
     use ferroni::regcomp::onig_new;
     use ferroni::regexec::onig_search;
-    use ferroni::regsyntax::OnigSyntaxRuby;
+    use ferroni::regsyntax::OnigSyntaxOniguruma;
     use std::error::Error;
     use std::fmt;
 
@@ -1336,7 +1336,8 @@ mod regex_impl {
     }
 
     impl Regex {
-        // Ruby's syntax, which is what `onig::Syntax::default()` resolves to.
+        // `onig::Syntax::default()` is C's `OnigDefaultSyntax`, Oniguruma's own
+        // syntax, whatever its doc comment says: Ruby's has no variable-length look-behind.
         fn compile(
             regex_str: &str,
             options: OnigOptionType,
@@ -1345,7 +1346,7 @@ mod regex_impl {
                 regex_str.as_bytes(),
                 options,
                 &ONIG_ENCODING_UTF8,
-                &OnigSyntaxRuby,
+                &OnigSyntaxOniguruma,
             ) {
                 Ok(regex) => Ok(Regex { regex }),
                 Err(error) => Err(Box::new(error)),
