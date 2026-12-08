@@ -1113,6 +1113,7 @@ impl core::panic::unwind_safe::RefUnwindSafe for syntect::parsing::ParseState
 impl core::panic::unwind_safe::UnwindSafe for syntect::parsing::ParseState
 pub struct syntect::parsing::Regex
 impl syntect::parsing::Regex
+pub fn syntect::parsing::Regex::compile_for(&self, allow_empty: bool)
 pub fn syntect::parsing::Regex::has_prefilter(&self) -> bool
 pub fn syntect::parsing::Regex::is_match(&self, text: &str) -> bool
 pub fn syntect::parsing::Regex::new(regex_str: alloc::string::String) -> Self
@@ -1324,6 +1325,7 @@ pub fn syntect::parsing::SyntaxSet::load_from_folder<P: core::convert::AsRef<std
 pub fn syntect::parsing::SyntaxSet::materialize(&self, index: usize) -> core::result::Result<(), syntect::parsing::ParsingError>
 pub fn syntect::parsing::SyntaxSet::new() -> syntect::parsing::SyntaxSet
 pub fn syntect::parsing::SyntaxSet::syntaxes(&self) -> &[syntect::parsing::SyntaxReference]
+pub fn syntect::parsing::SyntaxSet::warm(&self, index: usize) -> core::result::Result<(), syntect::parsing::ParsingError>
 pub fn syntect::parsing::SyntaxSet::warnings(&self) -> &[alloc::string::String]
 impl syntect::parsing::SyntaxSet
 pub fn syntect::parsing::SyntaxSet::load_defaults_newlines() -> syntect::parsing::SyntaxSet
