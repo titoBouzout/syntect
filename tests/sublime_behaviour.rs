@@ -2701,6 +2701,12 @@ contexts:
             let answer = answers
                 .get(&case.key)
                 .unwrap_or_else(|| panic!("no ST answer recorded for {}", case.key));
+            // A definition ST refused has no columns to compare, and may not
+            // load here either.
+            if !answer.loaded || !answer.coloured {
+                unanswered += 1;
+                continue;
+            }
             let definitions: Vec<String> = case
                 .files
                 .iter()
@@ -2712,10 +2718,6 @@ contexts:
             let borrowed: Vec<&str> = definitions.iter().map(String::as_str).collect();
             let set = set_of(&borrowed);
             let ours = rows_at(&set, &case.syntax, &case.text, case.row);
-            if !answer.loaded || !answer.coloured {
-                unanswered += 1;
-                continue;
-            }
             compared += 1;
             if ours.len() != answer.columns.len() {
                 bad.push(format!(
