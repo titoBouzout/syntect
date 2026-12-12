@@ -1386,6 +1386,12 @@ impl SyntaxSetBuilder {
         &self.warnings
     }
 
+    /// Remove a syntax from the set by name
+    /// Does not error if no matching syntax is found
+    pub fn remove(&mut self, name: &str) {
+        self.syntaxes.retain(|s| s.name != name);
+    }
+
     /// A rarely useful method that loads in a syntax with no highlighting rules for plain text
     ///
     /// Exists mainly for adding the plain text syntax to syntax set dumps, because for some reason
@@ -3366,6 +3372,19 @@ contexts:
             syntax_set.find_unlinked_contexts().into_iter().collect();
         assert_eq!(unlinked_contexts.len(), 1);
         assert_eq!(unlinked_contexts[0], "Syntax 'A' with scope 'source.a' has unresolved context reference ByScope { scope: <source.b>, sub_context: Some(\"elsewhere\"), with_escape: false }");
+    }
+
+    #[test]
+    fn can_remove_syntax() {
+        let syntax_set = {
+            let mut builder = SyntaxSetBuilder::new();
+            builder.add(syntax_a());
+            builder.add(syntax_b());
+            builder.remove("A");
+            builder.build()
+        };
+        let syntax = syntax_set.find_syntax_by_extension("a");
+        assert!(syntax.is_none());
     }
 
     #[test]
