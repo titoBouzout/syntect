@@ -10,9 +10,7 @@ mod sublime_text {
         let mut builder = SyntaxSetBuilder::new();
         builder.add_plain_text_syntax();
         for yaml in definitions {
-            builder.add(
-                SyntaxDefinition::load_from_str(yaml, None).expect("the definition loads"),
-            );
+            builder.add(SyntaxDefinition::load_from_str(yaml, None).expect("the definition loads"));
         }
         builder.build()
     }
@@ -1806,7 +1804,13 @@ contexts:
         }
         let ms = "    - meta_scope: body.ms\n";
         let at = |op: &str, targets: &str, clear: &str, body: &str, cur: &str| {
-            let set = set_of(&[&definition(op, targets, clear, body, &cur.replace("\\n", "\n"))]);
+            let set = set_of(&[&definition(
+                op,
+                targets,
+                clear,
+                body,
+                &cur.replace("\\n", "\n"),
+            )]);
             (
                 stack_at(&set, "Clearing", "GF(:foo\n", "trigger"),
                 stack_at(&set, "Clearing", "GF(:foo\n", "word"),
@@ -1814,12 +1818,54 @@ contexts:
         };
         let after = "source.c grand.mcs outer.mcs body.ms word";
         let cases = [
-            ("set", "body", "1", ms, "", "source.c grand.mcs outer.mcs body.ms trigger"),
-            ("set", "[body, helper]", "1", ms, "", "source.c grand.mcs body.ms trigger"),
-            ("set", "[body, helper, helper]", "1", ms, "", "source.c body.ms trigger"),
-            ("set", "[body, mid]", "1", ms, "", "source.c grand.mcs body.ms mid.ms trigger"),
-            ("set", "[helper, body]", "1", ms, "", "source.c grand.mcs outer.mcs body.ms trigger"),
-            ("push", "[body, helper]", "1", ms, "", "source.c grand.mcs body.ms trigger"),
+            (
+                "set",
+                "body",
+                "1",
+                ms,
+                "",
+                "source.c grand.mcs outer.mcs body.ms trigger",
+            ),
+            (
+                "set",
+                "[body, helper]",
+                "1",
+                ms,
+                "",
+                "source.c grand.mcs body.ms trigger",
+            ),
+            (
+                "set",
+                "[body, helper, helper]",
+                "1",
+                ms,
+                "",
+                "source.c body.ms trigger",
+            ),
+            (
+                "set",
+                "[body, mid]",
+                "1",
+                ms,
+                "",
+                "source.c grand.mcs body.ms mid.ms trigger",
+            ),
+            (
+                "set",
+                "[helper, body]",
+                "1",
+                ms,
+                "",
+                "source.c grand.mcs outer.mcs body.ms trigger",
+            ),
+            (
+                "push",
+                "[body, helper]",
+                "1",
+                ms,
+                "",
+                "source.c grand.mcs body.ms trigger",
+            ),
             ("set", "[body, helper]", "2", ms, "", "body.ms trigger"),
             // The leaving context's meta_content_scope comes off before the
             // trigger of a set, so a set from it is as bare as one from nothing.
@@ -1834,15 +1880,43 @@ contexts:
         ];
         for (op, targets, clear, body, cur, trigger) in cases {
             let (seen, word) = at(op, targets, clear, body, cur);
-            assert_eq!(seen, trigger, "{op}: {targets}, clear_scopes: {clear}, cur {cur:?}");
-            let after = if clear == "1" { after } else { "source.c grand.mcs body.ms word" };
-            assert_eq!(word, after, "{op}: {targets}, clear_scopes: {clear}: after the trigger");
+            assert_eq!(
+                seen, trigger,
+                "{op}: {targets}, clear_scopes: {clear}, cur {cur:?}"
+            );
+            let after = if clear == "1" {
+                after
+            } else {
+                "source.c grand.mcs body.ms word"
+            };
+            assert_eq!(
+                word, after,
+                "{op}: {targets}, clear_scopes: {clear}: after the trigger"
+            );
         }
         // A scope of the firing context's own on top is all the clear takes.
-        let (seen, _) = at("push", "[body, helper, helper]", "1", ms, "    - meta_content_scope: cur.mcs\n");
-        assert_eq!(seen, "source.c grand.mcs outer.mcs parent.mcs body.ms trigger");
-        let (seen, word) = at("set", "[body, helper]", "1", ms, "    - meta_scope: cur.ms\n");
-        assert_eq!(seen, "source.c grand.mcs outer.mcs parent.mcs body.ms trigger");
+        let (seen, _) = at(
+            "push",
+            "[body, helper, helper]",
+            "1",
+            ms,
+            "    - meta_content_scope: cur.mcs\n",
+        );
+        assert_eq!(
+            seen,
+            "source.c grand.mcs outer.mcs parent.mcs body.ms trigger"
+        );
+        let (seen, word) = at(
+            "set",
+            "[body, helper]",
+            "1",
+            ms,
+            "    - meta_scope: cur.ms\n",
+        );
+        assert_eq!(
+            seen,
+            "source.c grand.mcs outer.mcs parent.mcs body.ms trigger"
+        );
         assert_eq!(word, after);
         // And a target with no meta_scope clears once.
         let mcs = "    - meta_content_scope: body.mcs\n";
@@ -1855,7 +1929,11 @@ contexts:
     #[test]
     fn each_target_clears_in_turn_and_a_pop_count_clears_before_it_unwinds() {
         fn definition(op: &str, pop: usize, targets: &str, parent: &str) -> String {
-            let pop = if pop > 0 { format!("      pop: {pop}\n") } else { String::new() };
+            let pop = if pop > 0 {
+                format!("      pop: {pop}\n")
+            } else {
+                String::new()
+            };
             format!(
                 r#"%YAML 1.2
 ---
@@ -1907,26 +1985,97 @@ contexts:
         let ms = "    - meta_scope: parent.ms\n";
         let cases = [
             // A later target's clear takes an earlier target's meta_scope first.
-            ("set", 0, "[body, midclr]", mcs, "source.c grand.mcs outer.mcs trigger", Some("source.c grand.mcs outer.mcs body.ms word")),
-            ("set", 0, "[midclr, body]", mcs, "source.c grand.mcs body.ms trigger", Some("source.c grand.mcs body.ms word")),
-            ("set", 0, "[body, helper, midclr]", mcs, "source.c grand.mcs trigger", Some("source.c grand.mcs outer.mcs body.ms word")),
+            (
+                "set",
+                0,
+                "[body, midclr]",
+                mcs,
+                "source.c grand.mcs outer.mcs trigger",
+                Some("source.c grand.mcs outer.mcs body.ms word"),
+            ),
+            (
+                "set",
+                0,
+                "[midclr, body]",
+                mcs,
+                "source.c grand.mcs body.ms trigger",
+                Some("source.c grand.mcs body.ms word"),
+            ),
+            (
+                "set",
+                0,
+                "[body, helper, midclr]",
+                mcs,
+                "source.c grand.mcs trigger",
+                Some("source.c grand.mcs outer.mcs body.ms word"),
+            ),
             // A pop count: the trigger is cleared before the frames come off,
             // and the multiplier holds.
-            ("set", 2, "body", mcs, "source.c grand.mcs outer.mcs body.ms trigger", Some("source.c grand.mcs body.ms word")),
-            ("set", 2, "[body, helper]", mcs, "source.c grand.mcs body.ms trigger", Some("source.c grand.mcs body.ms word")),
-            ("push", 2, "[body, helper]", mcs, "source.c grand.mcs body.ms trigger", Some("source.c grand.mcs body.ms word")),
+            (
+                "set",
+                2,
+                "body",
+                mcs,
+                "source.c grand.mcs outer.mcs body.ms trigger",
+                Some("source.c grand.mcs body.ms word"),
+            ),
+            (
+                "set",
+                2,
+                "[body, helper]",
+                mcs,
+                "source.c grand.mcs body.ms trigger",
+                Some("source.c grand.mcs body.ms word"),
+            ),
+            (
+                "push",
+                2,
+                "[body, helper]",
+                mcs,
+                "source.c grand.mcs body.ms trigger",
+                Some("source.c grand.mcs body.ms word"),
+            ),
             // A lookahead's trigger keeps the popped frames' meta_content_scope
             // and loses their meta_scope.
-            ("push", 2, "mid", mcs, "source.c grand.mcs outer.mcs parent.mcs mid.ms trigger", None),
-            ("push", 2, "mid", ms, "source.c grand.mcs outer.mcs mid.ms trigger", None),
-            ("push", 2, "[body, helper]", ms, "source.c body.ms trigger", Some("source.c grand.mcs body.ms word")),
+            (
+                "push",
+                2,
+                "mid",
+                mcs,
+                "source.c grand.mcs outer.mcs parent.mcs mid.ms trigger",
+                None,
+            ),
+            (
+                "push",
+                2,
+                "mid",
+                ms,
+                "source.c grand.mcs outer.mcs mid.ms trigger",
+                None,
+            ),
+            (
+                "push",
+                2,
+                "[body, helper]",
+                ms,
+                "source.c body.ms trigger",
+                Some("source.c grand.mcs body.ms word"),
+            ),
         ];
         for (op, pop, targets, parent, trigger, after) in cases {
             let set = set_of(&[&definition(op, pop, targets, parent)]);
             let what = format!("{op}: {targets}, pop: {pop}, parent {parent:?}");
-            assert_eq!(stack_at(&set, "Turns", "GF(:foo\n", "trigger"), trigger, "{what}");
+            assert_eq!(
+                stack_at(&set, "Turns", "GF(:foo\n", "trigger"),
+                trigger,
+                "{what}"
+            );
             if let Some(after) = after {
-                assert_eq!(stack_at(&set, "Turns", "GF(:foo\n", "word"), after, "{what}: after");
+                assert_eq!(
+                    stack_at(&set, "Turns", "GF(:foo\n", "word"),
+                    after,
+                    "{what}: after"
+                );
             }
         }
     }

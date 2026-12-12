@@ -55,11 +55,19 @@ syntest-fancy: $(SUBMODULES)
 	cargo run --features default-fancy --no-default-features --release --example syntest -- testdata/Packages testdata/Packages --summary | diff -U 1000000 testdata/known_syntest_failures_fancy.txt -
 	@echo No new failures!
 
+syntest-ferroni: $(SUBMODULES)
+	@echo Tip: Run make update-known-failures-ferroni to update the known failures file.
+	cargo run --features default-ferroni --no-default-features --release --example syntest -- testdata/Packages testdata/Packages --summary | diff -U 1000000 testdata/known_syntest_failures_ferroni.txt -
+	@echo No new failures!
+
 update-known-failures: $(SUBMODULES)
 	cargo run --release --example syntest -- testdata/Packages testdata/Packages --summary | tee testdata/known_syntest_failures.txt
 
 update-known-failures-fancy: $(SUBMODULES)
 	cargo run --features default-fancy --no-default-features --release --example syntest -- testdata/Packages testdata/Packages --summary | tee testdata/known_syntest_failures_fancy.txt
+
+update-known-failures-ferroni: $(SUBMODULES)
+	cargo run --features default-ferroni --no-default-features --release --example syntest -- testdata/Packages testdata/Packages --summary | tee testdata/known_syntest_failures_ferroni.txt
 
 # Where the two engines part, as `diff` says it: the known ones are written
 # down, like syntest's known failures, so that only a new one fails.
@@ -97,11 +105,11 @@ grammars: grammar-differences
 update-known-grammar-differences: grammar-differences
 	cp target/grammar-differences.txt testdata/known_grammar_differences.txt
 
-# Everything that tests definitions, on both engines: Packages' own syntax
+# Everything that tests definitions, on each engine: Packages' own syntax
 # tests, the engines compared on Packages and bat, and on the TextMate grammars.
 # `-k` so that one failing does not hide what the others say.
 syntaxes-check:
-	$(MAKE) -k syntest syntest-fancy engines grammars
+	$(MAKE) -k syntest syntest-fancy syntest-ferroni engines grammars
 
 # Each set of definitions moved to its upstream's latest commit, and checked.
 # Nothing is committed: what moved is in `git status`, and a new failure or a

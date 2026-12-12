@@ -93,7 +93,7 @@
 - `ParseState`, and the highlighters holding one, are `Send` and `Sync` on every engine ([#297])
 - Add `SyntaxSetBuilder::remove`, which reaches the syntaxes of a set taken back by `into_builder` and keeps `path_syntaxes` right ([#321], [#322])
 - Building the parser with no regex engine fails with an error naming the engines ([#291], [#710])
-- Add a third regex engine, `regex-ferroni`: [Ferroni](https://crates.io/crates/ferroni), Oniguruma ported to Rust, given Oniguruma's own syntax; it reads the same scope operations as Oniguruma on every file of the test corpus
+- Add a third regex engine, `regex-ferroni`, and `default-ferroni`, the default set with it: [Ferroni](https://crates.io/crates/ferroni), Oniguruma ported to Rust, given Oniguruma's own syntax; it reads the same scope operations as Oniguruma on every file of the test corpus
 - Add `ignore_bad_patterns` on `ParseState`, `HighlightLines` and `ClassedHTMLGenerator`: a pattern the regex engine cannot compile matches nothing, and the line's `warnings` name it, instead of the line failing ([#564])
 
 ### Dependencies

@@ -70,6 +70,8 @@ jobs:
         sed -i 's%\[dependencies.syntect\]%[dependencies.syntect]\npath = "../syntect"%' Cargo.toml
         # bat's lockfile predates what this syntect asks of its dependencies.
         cargo update -p syntect --recursive
+        # 6.0 drops `add_from_folder`'s newline argument (#394); bat still passes it.
+        sed -i 's/add_from_folder(\([^,()]*\), true)/add_from_folder(\1)/' src/assets/build_assets.rs
         cargo build --release # Build bat so we can update the assets
         PATH=$PWD/target/release:$PATH ./assets/create.sh # Update assets with newly built bat
         cargo build --release # Build bat using the newly updated assets
@@ -97,6 +99,9 @@ jobs:
       run: |
         # Run these tests in release mode since they're slow as heck otherwise
         cargo test --features default-fancy --no-default-features --release
+    - name: Run tests with ferroni
+      run: |
+        cargo test --features default-ferroni --no-default-features --release
     - name: Ensure highlight works without 'plist-load' and 'yaml-load' features
       run: |
         cargo run --example synhtml --no-default-features --features html,default-syntaxes,default-themes,regex-onig -- examples/synhtml.rs
@@ -111,6 +116,7 @@ jobs:
         make assets
         make syntest
         make syntest-fancy
+        make syntest-ferroni
         make engines
         make grammars
     - name: Docs

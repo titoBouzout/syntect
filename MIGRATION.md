@@ -20,7 +20,8 @@ own features instead:
 
 The parser needs a regex engine. Enabling `parsing`, `html`, `yaml-load`,
 `metadata` or `default-syntaxes` without `regex-onig`, `regex-fancy` or
-`regex-ferroni` (or the `default-onig` / `default-fancy` bundles) is now a
+`regex-ferroni` (or the `default-onig` / `default-fancy` / `default-ferroni`
+bundles) is now a
 compile error that says so (#291, #710), where it used to fail on unresolved
 items. `regex-ferroni` is new: Oniguruma ported to Rust, so no C library is
 needed.

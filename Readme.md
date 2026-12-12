@@ -166,7 +166,7 @@ Due to the way Cargo features work, if any crate you depend on depends on `synte
 `regex-ferroni` uses [Ferroni](https://crates.io/crates/ferroni), Oniguruma ported to Rust: Oniguruma's reading of every pattern, with no C library to build or link. Given Oniguruma's own syntax it reads the same scope operations as `onig` on every file of the test corpus.
 
 ```toml
-syntect = { version = "6", default-features = false, features = ["parsing", "default-syntaxes", "default-themes", "html", "plist-load", "yaml-load", "regex-ferroni"]}
+syntect = { version = "6", default-features = false, features = ["default-ferroni"]}
 ```
 
 ## Caching
