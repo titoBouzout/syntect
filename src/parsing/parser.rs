@@ -4,6 +4,7 @@ use super::syntax_definition::*;
 use crate::parsing::syntax_definition::ContextId;
 use crate::parsing::syntax_set::{SyntaxReference, SyntaxSet};
 use regex_syntax::escape;
+use std::borrow::Cow;
 use std::collections::HashMap;
 use std::num::NonZeroUsize;
 use std::time::{Duration, Instant};
@@ -557,8 +558,10 @@ struct ReplayRequest {
 }
 
 #[derive(Debug)]
-struct RegexMatch<'a> {
-    regions: Region,
+struct RegexMatch<'a, 'r> {
+    /// Lent out of the search or escape cache that found it, since most
+    /// candidates are passed over and copying each one cost an allocation.
+    regions: Cow<'r, Region>,
     context: &'a Context,
     pat_index: usize,
     from_with_prototype: bool,
@@ -566,6 +569,10 @@ struct RegexMatch<'a> {
     /// For escape matches (pat_index == usize::MAX): index into escape_stack.
     escape_index: usize,
 }
+
+/// A pattern's match as `search_with_end` answers it: where it starts and ends,
+/// and the slot its groups are in, or `None` for the caller's scratch region.
+type Candidate = (usize, usize, Option<usize>);
 
 /// What each pattern's regex found on this line, searched from the position
 /// beside it: its first match at or after that position, or none.
@@ -1900,16 +1907,16 @@ impl ParseState {
     }
 
     #[allow(clippy::too_many_arguments)]
-    fn find_best_match<'a>(
+    fn find_best_match<'a, 'r>(
         &self,
         line: &str,
         start: usize,
         syntax_set: &'a SyntaxSet,
-        search_cache: &mut SearchCache,
-        escape_cache: &mut EscapeCache,
-        regions: &mut Region,
+        search_cache: &'r mut SearchCache,
+        escape_cache: &'r mut EscapeCache,
+        regions: &'r mut Region,
         armed_pre: Option<usize>,
-    ) -> Result<Option<RegexMatch<'a>>, ParsingError> {
+    ) -> Result<Option<RegexMatch<'a, 'r>>, ParsingError> {
         let cur_level = &self.stack[self.stack.len() - 1];
         let context = syntax_set.get_context(&cur_level.context)?;
         let prototype = if let Some(ref p) = context.prototype {
@@ -1966,6 +1973,7 @@ impl ParseState {
                     found: matched.then_some(esc_regions),
                 });
             }
+            let slot: &'r Option<EscapeSearch> = slot;
             if let Some(esc_regions) = slot.as_ref().and_then(|cached| cached.found.as_ref()) {
                 let (esc_start, _esc_end) = esc_regions.pos(0).unwrap();
                 if esc_start < search_end {
@@ -1981,7 +1989,7 @@ impl ParseState {
             let esc_start = esc_region.pos(0).unwrap().0;
             if esc_start == start {
                 return Ok(Some(RegexMatch {
-                    regions: esc_region.clone(),
+                    regions: Cow::Borrowed(esc_region),
                     context: syntax_set.get_context(&cur_level.context)?,
                     pat_index: usize::MAX, // sentinel for escape match
                     from_with_prototype: false,
@@ -1992,8 +2000,24 @@ impl ParseState {
         }
 
         let mut min_start = usize::MAX;
-        let mut best_match: Option<RegexMatch<'_>> = None;
+        // Where the best match's groups are: its slot, or a copy of `regions`.
+        let mut best: Option<(Result<usize, Region>, &'a Context, usize, bool)> = None;
         let mut pop_would_loop = false;
+        let found = |best: Option<(Result<usize, Region>, &'a Context, usize, bool)>,
+                     pop_would_loop: bool,
+                     search_cache: &'r SearchCache| {
+            best.map(|(at, context, pat_index, from_with_prototype)| RegexMatch {
+                regions: match at {
+                    Ok(slot) => Cow::Borrowed(&search_cache.entries.regions[slot]),
+                    Err(copied) => Cow::Owned(copied),
+                },
+                context,
+                pat_index,
+                from_with_prototype,
+                would_loop: pop_would_loop,
+                escape_index: 0, // not an escape match
+            })
+        };
 
         for (from_with_proto, ctx, captures) in context_chain {
             for run in pattern_runs(syntax_set, *ctx)? {
@@ -2031,7 +2055,7 @@ impl ParseState {
                         }
                     }
 
-                    if let Some((match_start, match_end, match_region)) = self
+                    if let Some((match_start, match_end, slot)) = self
                         .search_with_end(
                             line,
                             start,
@@ -2082,19 +2106,15 @@ impl ParseState {
                                 return Ok(None);
                             }
 
-                            best_match = Some(RegexMatch {
-                                regions: match_region.clone(),
-                                context: pat_context,
-                                pat_index,
-                                from_with_prototype: from_with_proto,
-                                would_loop: pop_would_loop,
-                                escape_index: 0, // not an escape match
-                            });
+                            // An uncached match is in `regions`, which the next
+                            // uncached search overwrites, so it alone is copied.
+                            let at = slot.ok_or_else(|| regions.clone());
+                            best = Some((at, pat_context, pat_index, from_with_proto));
 
                             if match_start == start && !pop_would_loop {
                                 // We're not gonna find a better match after this,
                                 // so as an optimization we can stop matching now.
-                                return Ok(best_match);
+                                return Ok(found(best, pop_would_loop, search_cache));
                             }
                         }
                     }
@@ -2108,7 +2128,7 @@ impl ParseState {
             let esc_start = esc_region.pos(0).unwrap().0;
             if esc_start < min_start || (esc_start == min_start && pop_would_loop) {
                 return Ok(Some(RegexMatch {
-                    regions: esc_region.clone(),
+                    regions: Cow::Borrowed(esc_region),
                     context: syntax_set.get_context(&cur_level.context)?,
                     pat_index: usize::MAX, // sentinel for escape match
                     from_with_prototype: false,
@@ -2118,7 +2138,7 @@ impl ParseState {
             }
         }
 
-        Ok(best_match)
+        Ok(found(best, pop_would_loop, search_cache))
     }
 
     /// A search, where a pattern the engine cannot compile is either the
@@ -2144,21 +2164,21 @@ impl ParseState {
         }
     }
 
-    /// The match is lent, not copied — out of the cache or out
-    /// of `regions` — because only the one that turns out to be the best of
-    /// the candidates is ever kept, and most lookups are cache hits. The error
+    /// The match is answered by where its groups are — its slot, or `None`
+    /// for `regions` — not copied, because only the one that turns out to be
+    /// the best of the candidates is ever kept, and most lookups are cache hits. The error
     /// is boxed for the same reason: this answers per pattern per token.
     #[allow(clippy::too_many_arguments)]
-    fn search_with_end<'c>(
+    fn search_with_end(
         &self,
         line: &str,
         start: usize,
         search_end: usize,
         match_pat: &MatchPattern,
         captures: Option<&(Region, String)>,
-        (search_cache, slot): (&'c mut SearchCache, usize),
-        regions: &'c mut Region,
-    ) -> Result<Option<(usize, usize, &'c Region)>, Box<ParsingError>> {
+        (search_cache, slot): (&mut SearchCache, usize),
+        regions: &mut Region,
+    ) -> Result<Option<Candidate>, Box<ParsingError>> {
         // The cache is about *this* line, and a truncated
         // search is about a shorter one — see the haystack below. A `None`
         // cached from a full-line search is "this pattern does not match here",
@@ -2210,7 +2230,7 @@ impl ParseState {
         // Searched from at or before `start`, and not passed since: still the
         // first match from here.
         let walk = search_cache.walk;
-        let (match_start, match_end, region) = if can_cache && !cut {
+        let (match_start, match_end, slot) = if can_cache && !cut {
             // A stale entry, or one passed or searched from past `start` before
             // a rewind: searched again from here, into its own region.
             let SearchCache {
@@ -2235,7 +2255,7 @@ impl ParseState {
             if !filed.matched {
                 return Ok(None);
             }
-            (filed.start, filed.end, &*region)
+            (filed.start, filed.end, Some(slot))
         } else {
             let matched = self.search_or_skip(
                 regex,
@@ -2248,7 +2268,7 @@ impl ParseState {
                 return Ok(None);
             }
             let (match_start, match_end) = regions.pos(0).unwrap();
-            (match_start, match_end, &*regions)
+            (match_start, match_end, None)
         };
         // Asked on every answer, cached or not: whether a match does anything
         // depends on the state it is found in, and that moves under the cache.
@@ -2270,7 +2290,7 @@ impl ParseState {
             MatchOperation::Fail(ref name) => match_start != match_end || self.can_rewind_to(name),
             _ => true,
         };
-        Ok(does_something.then_some((match_start, match_end, region)))
+        Ok(does_something.then_some((match_start, match_end, slot)))
     }
 
     /// Returns true if the stack was changed.
@@ -2280,7 +2300,7 @@ impl ParseState {
     fn exec_pattern<'a>(
         &mut self,
         line: &str,
-        reg_match: &RegexMatch<'a>,
+        reg_match: &RegexMatch<'a, '_>,
         level_context: &'a Context,
         syntax_set: &'a SyntaxSet,
         start: &mut usize,
