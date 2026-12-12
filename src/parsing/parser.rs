@@ -658,6 +658,7 @@ impl Filing {
 /// and only the region's storage is used, as the place the next search writes into.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 struct Filed {
+    /// The walk and the cut of the line it was filed under: see `filing_key`.
     walk: u64,
     origin: usize,
     start: usize,
@@ -665,8 +666,16 @@ struct Filed {
     matched: bool,
 }
 
+/// What a search is filed under: the walk, and where the line was cut for it —
+/// its end, or an escape's start. One number, so that telling a current answer
+/// from a stale one stays a single compare; `None`, and not filed, past 16 MiB
+/// of line or a trillion walks.
+fn filing_key(walk: u64, within: usize) -> Option<u64> {
+    (walk < 1 << 40 && within < 1 << 24).then_some(walk | (within as u64) << 40)
+}
+
 impl Filed {
-    /// Searched from at or before `start` under this walk, and not passed
+    /// Searched from at or before `start` under this key, and not passed
     /// since: still the first match from there.
     fn answers(&self, walk: u64, start: usize) -> bool {
         self.walk == walk && self.origin <= start && (!self.matched || self.start >= start)
@@ -2003,6 +2012,7 @@ impl ParseState {
         // Where the best match's groups are: its slot, or a copy of `regions`.
         let mut best: Option<(Result<usize, Region>, &'a Context, usize, bool)> = None;
         let mut pop_would_loop = false;
+        let key = filing_key(search_cache.walk, search_end);
         let found = |best: Option<(Result<usize, Region>, &'a Context, usize, bool)>,
                      pop_would_loop: bool,
                      search_cache: &'r SearchCache| {
@@ -2028,9 +2038,9 @@ impl ParseState {
                 for pat_index in run.from as usize..run.to as usize {
                     // An answer already filed that cannot beat the best so far
                     // is passed over without reading the pattern at all.
-                    if captures.is_none() && search_end == line.len() {
+                    if let (None, Some(key)) = (captures, key) {
                         let filed = &search_cache.entries.slots[base + pat_index];
-                        if filed.answers(search_cache.walk, start)
+                        if filed.answers(key, start)
                             && (!filed.matched
                                 || filed.start > min_start
                                 || (filed.start == min_start && !pop_would_loop))
@@ -2184,9 +2194,8 @@ impl ParseState {
         // cached from a full-line search is "this pattern does not match here",
         // which is exactly what a pattern whose lookahead trips over the escape
         // says, and reusing it is how `done` before a closing backtick stayed a
-        // command name with the cut in place. Neither read nor written while
-        // the line is cut.
-        let cut = search_end < line.len();
+        // command name with the cut in place. So an answer is filed with the
+        // cut it was searched in, and holds only for that one.
 
         let with_refs;
         let (regex, can_cache) = match (match_pat.has_captures, captures) {
@@ -2225,12 +2234,10 @@ impl ParseState {
         } else {
             line
         };
-        // Only the whole line is filed, and only under the pattern's own regex:
-        // a cut search is about a shorter line, a backreference about one match.
-        // Searched from at or before `start`, and not passed since: still the
-        // first match from here.
-        let walk = search_cache.walk;
-        let (match_start, match_end, slot) = if can_cache && !cut {
+        // Only a search under the pattern's own regex is filed: a
+        // backreference is about one match.
+        let key = filing_key(search_cache.walk, search_end).filter(|_| can_cache);
+        let (match_start, match_end, slot) = if let Some(key) = key {
             // A stale entry, or one passed or searched from past `start` before
             // a rewind: searched again from here, into its own region.
             let SearchCache {
@@ -2238,7 +2245,7 @@ impl ParseState {
             } = search_cache;
             let filed = &mut entries.slots[slot];
             let region = &mut entries.regions[slot];
-            if !filed.answers(walk, start) {
+            if !filed.answers(key, start) {
                 filed.matched = self.search_or_skip(
                     regex,
                     (haystack, start, search_end),
@@ -2249,7 +2256,7 @@ impl ParseState {
                 if filed.matched {
                     (filed.start, filed.end) = region.pos(0).unwrap();
                 }
-                filed.walk = walk;
+                filed.walk = key;
                 filed.origin = start;
             }
             if !filed.matched {
