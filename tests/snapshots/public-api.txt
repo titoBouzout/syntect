@@ -65,6 +65,7 @@ pub fn syntect::easy::HighlightLines<'a>::from_state(theme: &'a syntect::highlig
 pub fn syntect::easy::HighlightLines<'a>::highlight<'b>(&mut self, line: &'b str, syntax_set: &syntect::parsing::SyntaxSet) -> alloc::vec::Vec<(syntect::highlighting::Style, &'b str)>
 pub fn syntect::easy::HighlightLines<'a>::highlight_line<'b>(&mut self, line: &'b str, syntax_set: &syntect::parsing::SyntaxSet) -> core::result::Result<alloc::vec::Vec<(syntect::highlighting::Style, &'b str)>, syntect::Error>
 pub fn syntect::easy::HighlightLines<'a>::highlight_line_final(&mut self, line: &str, syntax_set: &syntect::parsing::SyntaxSet) -> core::result::Result<alloc::vec::Vec<syntect::easy::FinalLine>, syntect::Error>
+pub fn syntect::easy::HighlightLines<'a>::ignore_bad_patterns(&mut self, ignore: bool)
 pub fn syntect::easy::HighlightLines<'a>::new(syntax: &syntect::parsing::SyntaxReference, theme: &'a syntect::highlighting::Theme) -> syntect::easy::HighlightLines<'a>
 pub fn syntect::easy::HighlightLines<'a>::state(self) -> (syntect::highlighting::HighlightState, syntect::parsing::ParseState)
 impl<'a> core::marker::Freeze for syntect::easy::HighlightLines<'a>
@@ -703,6 +704,7 @@ impl core::panic::unwind_safe::UnwindSafe for syntect::html::IncludeBackground
 pub struct syntect::html::ClassedHTMLGenerator<'a>
 impl<'a> syntect::html::ClassedHTMLGenerator<'a>
 pub fn syntect::html::ClassedHTMLGenerator<'a>::finalize(self) -> alloc::string::String
+pub fn syntect::html::ClassedHTMLGenerator<'a>::ignore_bad_patterns(&mut self, ignore: bool)
 pub fn syntect::html::ClassedHTMLGenerator<'a>::new(syntax_reference: &'a syntect::parsing::SyntaxReference, syntax_set: &'a syntect::parsing::SyntaxSet) -> syntect::html::ClassedHTMLGenerator<'a>
 pub fn syntect::html::ClassedHTMLGenerator<'a>::new_with_class_style(syntax_reference: &'a syntect::parsing::SyntaxReference, syntax_set: &'a syntect::parsing::SyntaxSet, style: syntect::html::ClassStyle) -> syntect::html::ClassedHTMLGenerator<'a>
 pub fn syntect::html::ClassedHTMLGenerator<'a>::parse_html_for_line(&mut self, line: &str)
@@ -1141,6 +1143,7 @@ impl core::panic::unwind_safe::RefUnwindSafe for syntect::parsing::ParseLineOutp
 impl core::panic::unwind_safe::UnwindSafe for syntect::parsing::ParseLineOutput
 pub struct syntect::parsing::ParseState
 impl syntect::parsing::ParseState
+pub fn syntect::parsing::ParseState::ignore_bad_patterns(&mut self, ignore: bool)
 pub fn syntect::parsing::ParseState::is_equivalent_to(&self, other: &syntect::parsing::ParseState) -> bool
 pub fn syntect::parsing::ParseState::is_speculative(&self) -> bool
 pub fn syntect::parsing::ParseState::new(syntax: &syntect::parsing::SyntaxReference) -> syntect::parsing::ParseState

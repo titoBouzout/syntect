@@ -172,6 +172,8 @@ const ZERO_WIDTH_ESCAPE_FIRE_LIMIT: u32 = 100;
 #[derive(Debug, Clone, Eq, PartialEq)]
 pub struct ParseState {
     stack: Vec<StateLevel>,
+    /// See [`ParseState::ignore_bad_patterns`].
+    ignore_bad_patterns: bool,
     /// Set when the syntax's lazy context bytes did not deserialize.
     /// `parse_line` returns that error instead of panicking on first use.
     lazy_contexts_error: Option<String>,
@@ -580,6 +582,9 @@ struct SearchCache {
     entries: Filing,
     /// The walk this cache serves. See [`Filed`].
     walk: u64,
+    /// Patterns the engine could not compile that the walk skipped, as the
+    /// warnings they become. See [`ParseState::ignore_bad_patterns`].
+    skipped: Vec<String>,
 }
 
 /// Keyed by each pattern's address: a pointer would make the state neither
@@ -620,6 +625,7 @@ impl Scratch {
         SearchCache {
             entries,
             walk: self.walks,
+            skipped: Vec::new(),
         }
     }
 
@@ -1093,11 +1099,22 @@ impl ParseState {
             replay_pending: None,
             flushed_ops: Vec::new(),
             warnings: Vec::new(),
+            ignore_bad_patterns: false,
             escape_stack: Vec::new(),
             call_depth: 0,
             paused: None,
             scratch: Scratch::default(),
         }
+    }
+
+    /// What a search does with a pattern the regex engine cannot compile, such
+    /// as one a definition made in code wrote, or one a dump carried from a
+    /// build with the other engine. By default the line fails with
+    /// [`ParsingError::RegexCompile`]; set to `true`, the pattern matches
+    /// nothing, the rest of the line is parsed as if the rule were not there,
+    /// and [`ParseLineOutput::warnings`] names it once per line (#564).
+    pub fn ignore_bad_patterns(&mut self, ignore: bool) {
+        self.ignore_bad_patterns = ignore;
     }
 
     /// Parses a single line of the file. Because of the way regex engines work you unfortunately
@@ -1333,6 +1350,7 @@ impl ParseState {
             flushed_ops,
             warnings,
             lazy_contexts_error,
+            ignore_bad_patterns,
             // Checked to be empty below.
             branch_points: _,
             paused: _,
@@ -1348,6 +1366,7 @@ impl ParseState {
             && self.paused.is_none()
             && other.paused.is_none()
             && *stack == other.stack
+            && *ignore_bad_patterns == other.ignore_bad_patterns
             && *first_line == other.first_line
             && *proto_starts == other.proto_starts
             && *pending_lines == other.pending_lines
@@ -1490,11 +1509,13 @@ impl ParseState {
         // were promised is taken now. See `Prefix`.
         self.take_prefixes(&walk.res, None);
         self.call_depth -= 1;
+        self.warnings.append(&mut walk.search_cache.skipped);
         self.scratch.give_back(std::mem::replace(
             &mut walk.search_cache,
             SearchCache {
                 entries: HashMap::default(),
                 walk: 0,
+                skipped: Vec::new(),
             },
         ));
         parsed?;
@@ -1868,9 +1889,14 @@ impl ParseState {
                 .is_some_and(|cached| cached.answers(&entry.regex, start))
             {
                 let mut esc_regions = Region::new();
-                let matched = entry
-                    .regex
-                    .try_search(line, start, line.len(), Some(&mut esc_regions), true)
+                let matched = self
+                    .search_or_skip(
+                        &entry.regex,
+                        (line, start, line.len()),
+                        Some(&mut esc_regions),
+                        true,
+                        &mut search_cache.skipped,
+                    )
                     .map_err(|error| *error)?;
                 *slot = Some(EscapeSearch {
                     regex_str: entry.regex.regex_str().to_owned(),
@@ -2020,6 +2046,29 @@ impl ParseState {
         Ok(best_match)
     }
 
+    /// A search, where a pattern the engine cannot compile is either the
+    /// line's error or, with [`ignore_bad_patterns`](Self::ignore_bad_patterns),
+    /// a pattern that matches nothing, named once in `skipped`.
+    fn search_or_skip(
+        &self,
+        regex: &Regex,
+        (text, begin, end): (&str, usize, usize),
+        region: Option<&mut Region>,
+        allow_empty: bool,
+        skipped: &mut Vec<String>,
+    ) -> Result<bool, Box<ParsingError>> {
+        match regex.try_search(text, begin, end, region, allow_empty) {
+            Err(error) if self.ignore_bad_patterns => {
+                let warning = format!("skipped a pattern that does not compile: {error}");
+                if !skipped.contains(&warning) {
+                    skipped.push(warning);
+                }
+                Ok(false)
+            }
+            searched => searched,
+        }
+    }
+
     /// The match is lent, not copied — out of the cache or out
     /// of `regions` — because only the one that turns out to be the best of
     /// the candidates is ever kept, and most lookups are cache hits. The error
@@ -2096,8 +2145,10 @@ impl ParseState {
         let found = if can_cache && !cut {
             // A stale entry, or one passed or searched from past `start` before
             // a rewind: searched again from here, into its own region.
-            let filed = search_cache
-                .entries
+            let SearchCache {
+                entries, skipped, ..
+            } = search_cache;
+            let filed = entries
                 .entry(pattern_key)
                 .or_insert_with(|| Filed {
                     walk: 0,
@@ -2106,20 +2157,25 @@ impl ParseState {
                     region: Region::new(),
                 });
             if !current(filed) {
-                filed.matched = regex.try_search(
-                    haystack,
-                    start,
-                    search_end,
+                filed.matched = self.search_or_skip(
+                    regex,
+                    (haystack, start, search_end),
                     Some(&mut filed.region),
                     allow_empty,
+                    skipped,
                 )?;
                 filed.walk = walk;
                 filed.origin = start;
             }
             filed.matched.then_some(&filed.region)
         } else {
-            let matched =
-                regex.try_search(haystack, start, search_end, Some(regions), allow_empty)?;
+            let matched = self.search_or_skip(
+                regex,
+                (haystack, start, search_end),
+                Some(regions),
+                allow_empty,
+                &mut search_cache.skipped,
+            )?;
             matched.then_some(&*regions)
         };
         let Some(region) = found else {

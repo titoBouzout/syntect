@@ -97,6 +97,13 @@ impl FinalLine {
 }
 
 impl<'a> HighlightLines<'a> {
+    /// Highlight past a pattern the regex engine cannot compile, as
+    /// [`ParseState::ignore_bad_patterns`](crate::parsing::ParseState::ignore_bad_patterns)
+    /// does, rather than fail the line (#564).
+    pub fn ignore_bad_patterns(&mut self, ignore: bool) {
+        self.parse_state.ignore_bad_patterns(ignore);
+    }
+
     pub fn new(syntax: &SyntaxReference, theme: &'a Theme) -> HighlightLines<'a> {
         let highlighter = Highlighter::new(theme);
         let highlight_state = HighlightState::new(&highlighter, ScopeStack::new());

@@ -5722,6 +5722,36 @@ contexts:
         }
     }
 
+    /// With `ignore_bad_patterns`, the same line parses: the rule whose
+    /// pattern does not compile matches nothing, the next rule answers, and
+    /// the line's warnings name the pattern once (#564).
+    #[test]
+    fn a_pattern_that_does_not_compile_can_be_skipped() {
+        let yaml = "name: Tiny\nscope: source.tiny\ncontexts:\n  main:\n    - match: 'x'\n      scope: keyword.bad\n    - match: 'x'\n      scope: keyword.good\n";
+        let mut syntax = SyntaxDefinition::load_from_str(yaml, true, None).unwrap();
+        if let Pattern::Match(rule) = &mut syntax.contexts.get_mut("main").unwrap().patterns[0] {
+            rule.regex = Regex::new("x(".into());
+        }
+        let mut builder = SyntaxSetBuilder::new();
+        builder.add(syntax);
+        let ss = builder.build();
+        let mut state = ParseState::new(&ss.syntaxes()[0]);
+        state.ignore_bad_patterns(true);
+        let out = state.parse_line("xx\n", &ss).expect("the bad rule is skipped");
+        let good = Scope::new("keyword.good").unwrap();
+        let pushes = out
+            .ops
+            .iter()
+            .filter(|(_, op)| *op == ScopeStackOp::Push(good))
+            .count();
+        assert_eq!(pushes, 2, "{:?}", out.ops);
+        assert_eq!(out.warnings.len(), 1, "{:?}", out.warnings);
+        assert!(out.warnings[0].contains("x("), "{:?}", out.warnings);
+        // And the next line warns again: the warning is the line's.
+        let again = state.parse_line("x\n", &ss).unwrap();
+        assert_eq!(again.warnings.len(), 1);
+    }
+
     fn two_syntax_set() -> SyntaxSet {
         let mut builder = SyntaxSetBuilder::new();
         for (name, word) in [("One", "one"), ("Two", "two")] {

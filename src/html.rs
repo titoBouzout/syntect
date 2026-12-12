@@ -114,6 +114,13 @@ impl Page {
 }
 
 impl<'a> ClassedHTMLGenerator<'a> {
+    /// Highlight past a pattern the regex engine cannot compile, as
+    /// [`ParseState::ignore_bad_patterns`](crate::parsing::ParseState::ignore_bad_patterns)
+    /// does, rather than fail the line (#564).
+    pub fn ignore_bad_patterns(&mut self, ignore: bool) {
+        self.parse_state.ignore_bad_patterns(ignore);
+    }
+
     #[deprecated(since = "4.2.0", note = "Please use `new_with_class_style` instead")]
     pub fn new(
         syntax_reference: &'a SyntaxReference,
