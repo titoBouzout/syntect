@@ -284,3 +284,4 @@ They deserve lots of credit for where `syntect` is today. For example @robinst i
 
 Thanks to [Textmate 2](https://github.com/textmate/textmate) and @defuz's [sublimate](https://github.com/defuz/sublimate) for the existing open source code I used as inspiration and in the case of sublimate's `tmTheme` loader, copy-pasted.
 All code (including defuz's sublimate code) is released under the MIT license.
+The syntaxes and themes the default features bundle come from other projects, under their own licences: [ASSETS.md](ASSETS.md) lists each, with its source and licence.
