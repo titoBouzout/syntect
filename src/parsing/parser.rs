@@ -524,8 +524,9 @@ fn branch_point_is_live(bp: &BranchPoint, stack_len: usize) -> bool {
 /// trigger text sees them, and their `meta_content_scope`s only in the
 /// non-initial phase, after it. A `clear_scopes` on one of those targets is
 /// therefore emittable early exactly when everything it can eat is already on
-/// the stack by then: nothing of the *leaving* context sitting on top
-/// (`cur_context`'s own meta scopes come off in the non-initial phase), and no
+/// the stack by then: nothing of the *leaving* context sitting on top (its
+/// `meta_content_scope` comes off before the trigger, but its `meta_scope`
+/// only in the non-initial phase — see `cur_meta_scope_clear`), and no
 /// target *before* it in the list contributing a `meta_content_scope` that has
 /// not been pushed yet.
 ///
@@ -550,7 +551,7 @@ fn early_set_clear(
     context_refs: &[ContextReference],
     syntax_set: &SyntaxSet,
 ) -> Result<Option<usize>, ParsingError> {
-    if !is_set || !cur_context.meta_scope.is_empty() || !cur_context.meta_content_scope.is_empty() {
+    if !is_set || !cur_context.meta_scope.is_empty() {
         return Ok(None);
     }
     for (i, r) in context_refs.iter().enumerate() {
@@ -790,6 +791,70 @@ fn summed_push_clear(
         }
     }
     Ok((total > 0).then_some(ClearAmount::TopN(total)))
+}
+
+/// Whether the context a `push` or `set` fires from leaves nothing of its own
+/// on the trigger token's stack. See `trigger_clear`, and the pop count that
+/// rules it out where it is called.
+fn fires_bare(is_set: bool, cur_context: &Context) -> bool {
+    cur_context.meta_scope.is_empty()
+        && (is_set || cur_context.meta_content_scope.is_empty())
+}
+
+/// Whether a version 2 `set:` from a context with a `meta_scope` clears that
+/// scope off its trigger token: Sublime Text applies the first target's
+/// `clear_scopes` to the stack the trigger would see, the leaving context's
+/// `meta_scope` on top, once however many targets follow — `body` with
+/// `clear_scopes: 1` takes `cur.ms` and nothing under it. What follows the
+/// trigger is cleared as without it.
+fn cur_meta_scope_clear(
+    version: u32,
+    is_set: bool,
+    set_pop_count: usize,
+    cur_context: &Context,
+    context_refs: &[ContextReference],
+    syntax_set: &SyntaxSet,
+) -> Result<bool, ParsingError> {
+    if version < 2 || !is_set || set_pop_count > 1 || cur_context.meta_scope.is_empty() {
+        return Ok(false);
+    }
+    match context_refs.first() {
+        Some(first) => Ok(first.resolve(syntax_set)?.clear_scopes.is_some()),
+        None => Ok(false),
+    }
+}
+
+/// What a version 2 target's `clear_scopes` takes from the trigger token of
+/// the `push` or `set` that enters it, the `index`th of `targets`, `bare` when
+/// the context it fires from has nothing of its own on the trigger's stack.
+///
+/// Asked of Sublime Text with a probe definition, varying each part: a target
+/// with a `meta_scope` clears its amount once for itself and once more for
+/// each context after it, up to the next one with a `clear_scopes` of its own
+/// (which then clears over it as usual). `[body, helper]` with
+/// `clear_scopes: 1` takes two atoms, `[body, helper, helper]` three, down to
+/// the root scope, and never the target's own `meta_scope`; `[body, midclr]`
+/// takes one, and `midclr` the `meta_scope` of `body`. A target with only a
+/// `meta_content_scope` clears its amount once, and so does any target when the
+/// context firing it has a scope of its own on top — a `meta_scope`, or for a
+/// `push` a `meta_content_scope` too, which a `set` has already taken off:
+/// Python's f-string `{` clears only the string's `string.quoted`. What
+/// follows the trigger is cleared once in every case, so only the trigger
+/// takes the larger amount.
+fn trigger_clear(targets: &[&Context], index: usize, bare: bool) -> Option<ClearAmount> {
+    let ctx = targets[index];
+    let amount = ctx.clear_scopes?;
+    if ctx.meta_scope.is_empty() || !bare {
+        return Some(amount);
+    }
+    let times = 1 + targets[index + 1..]
+        .iter()
+        .take_while(|after| after.clear_scopes.is_none())
+        .count();
+    Some(match amount {
+        ClearAmount::TopN(n) => ClearAmount::TopN(n * times),
+        ClearAmount::All => ClearAmount::All,
+    })
 }
 
 /// How many non-consuming `push`, `set`, `branch` or `embed` actions Sublime Text
@@ -3107,6 +3172,11 @@ impl ParseState {
                 if initial && push_pop_count > 0 {
                     self.lookahead_unwind_ops(push_pop_count, index, syntax_set, ops)?;
                 }
+                // A pop count keeps one clear per target: `(?ix:` in a
+                // regex fires `pop: 3, set: [group-body-extended, …]` and ST
+                // keeps the frame under the ones unwound.
+                let bare =
+                    fires_bare(is_set, cur_context) && set_pop_count <= 1 && push_pop_count == 0;
                 // a match pattern that "set"s keeps the meta_content_scope and meta_scope from the previous context
                 if initial {
                     // v2: pop parent's meta_content_scope so matched text does not see it
@@ -3267,15 +3337,30 @@ impl ParseState {
                         if let Some(clear_amount) = summed {
                             ops.push((index, ScopeStackOp::Clear(clear_amount)));
                         }
-                        for (i, r) in context_refs.iter().enumerate() {
-                            let ctx = r.resolve(syntax_set)?;
-
+                        let cur_ms_clear = cur_meta_scope_clear(
+                            version,
+                            is_set,
+                            set_pop_count,
+                            cur_context,
+                            context_refs,
+                            syntax_set,
+                        )?;
+                        let targets = context_refs
+                            .iter()
+                            .map(|r| r.resolve(syntax_set))
+                            .collect::<Result<Vec<_>, _>>()?;
+                        for (i, &ctx) in targets.iter().enumerate() {
                             let emit_clear_here =
                                 (!is_set && version >= 2) || early_clear == Some(i);
-                            if emit_clear_here {
-                                if let Some(clear_amount) = ctx.clear_scopes {
-                                    ops.push((index, ScopeStackOp::Clear(clear_amount)));
-                                }
+                            let clear = if emit_clear_here {
+                                trigger_clear(&targets, i, bare)
+                            } else if cur_ms_clear && i == 0 {
+                                ctx.clear_scopes
+                            } else {
+                                None
+                            };
+                            if let Some(clear_amount) = clear {
+                                ops.push((index, ScopeStackOp::Clear(clear_amount)));
                             }
 
                             for scope in ctx.meta_scope.iter() {
@@ -3351,6 +3436,37 @@ impl ParseState {
                             }
                         }
                         return Ok(());
+                    }
+
+                    // A `push:` cleared more off its trigger than a target clears
+                    // after it (`trigger_clear`): take the targets back off to
+                    // the first that did, and put them on again clearing their
+                    // own amount, as the trigger had never happened.
+                    if !is_set && version >= 2 {
+                        let targets = context_refs
+                            .iter()
+                            .map(|r| r.resolve(syntax_set))
+                            .collect::<Result<Vec<_>, _>>()?;
+                        let first = (0..targets.len())
+                            .find(|&i| trigger_clear(&targets, i, bare) != targets[i].clear_scopes);
+                        if let Some(first) = first {
+                            for ctx in targets[first..].iter().rev() {
+                                if !ctx.meta_scope.is_empty() {
+                                    ops.push((index, ScopeStackOp::Pop(ctx.meta_scope.len())));
+                                }
+                                if ctx.clear_scopes.is_some() {
+                                    ops.push((index, ScopeStackOp::Restore));
+                                }
+                            }
+                            for ctx in &targets[first..] {
+                                if let Some(clear_amount) = ctx.clear_scopes {
+                                    ops.push((index, ScopeStackOp::Clear(clear_amount)));
+                                }
+                                for scope in ctx.meta_scope.iter() {
+                                    ops.push((index, ScopeStackOp::Push(*scope)));
+                                }
+                            }
+                        }
                     }
 
                     // `pop: N + set:` (set_pop_count > 1) unwinds N-1 deeper
@@ -3467,6 +3583,39 @@ impl ParseState {
                         if undo_early_clear {
                             ops.push((index, ScopeStackOp::Restore));
                         }
+                        // A first target that cleared more off the trigger than
+                        // it clears after it (`trigger_clear`) is undone below,
+                        // once its `meta_scope` is off, and cleared again in
+                        // place like the rest.
+                        let rescale = early_clear == Some(0) && {
+                            let targets = context_refs
+                                .iter()
+                                .map(|r| r.resolve(syntax_set))
+                                .collect::<Result<Vec<_>, _>>()?;
+                            trigger_clear(&targets, 0, bare) != targets[0].clear_scopes
+                        };
+                        // The Clear that took the leaving context's
+                        // `meta_scope` off the trigger (`cur_meta_scope_clear`)
+                        // comes off first: the targets' `meta_scope`s were
+                        // pushed over it, and that `meta_scope` under it.
+                        if cur_meta_scope_clear(
+                            version,
+                            is_set,
+                            set_pop_count,
+                            cur_context,
+                            context_refs,
+                            syntax_set,
+                        )? {
+                            let pushed: usize = context_refs
+                                .iter()
+                                .map(|r| r.resolve(syntax_set).map(|ctx| ctx.meta_scope.len()))
+                                .sum::<Result<usize, _>>()?;
+                            if pushed > 0 {
+                                ops.push((index, ScopeStackOp::Pop(pushed)));
+                            }
+                            ops.push((index, ScopeStackOp::Restore));
+                            num_to_pop -= pushed;
+                        }
 
                         // unless the initial phase restored
                         // it already, on its way to unwinding the frames under
@@ -3480,6 +3629,9 @@ impl ParseState {
                         // do all the popping as one operation
                         if num_to_pop > 0 {
                             ops.push((index, ScopeStackOp::Pop(num_to_pop)));
+                        }
+                        if rescale {
+                            ops.push((index, ScopeStackOp::Restore));
                         }
                         if is_set && version >= 2 {
                             for scope in file_level {
@@ -3551,7 +3703,7 @@ impl ParseState {
                                 // initial phase emitted and left standing; any
                                 // other early Clear was undone by the Restore
                                 // above and is emitted here, in its place.
-                                if is_set && (early_clear != Some(0) || undo_early_clear) {
+                                if is_set && (early_clear != Some(0) || undo_early_clear || rescale) {
                                     if let Some(clear_amount) = ctx.clear_scopes {
                                         ops.push((index, ScopeStackOp::Clear(clear_amount)));
                                     }
