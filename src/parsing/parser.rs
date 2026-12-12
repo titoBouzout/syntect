@@ -1120,6 +1120,9 @@ impl ParseState {
     /// have to pass in a single line contiguous in memory. This can be bad for really long lines.
     /// Sublime Text avoids this by just not highlighting lines that are too long (thousands of characters).
     ///
+    /// The line keeps its `\n`, as Sublime Text's lines do; only a file's last line may lack one.
+    /// [`LinesWithEndings`](crate::util::LinesWithEndings) splits text that way.
+    ///
     /// For efficiency reasons this returns only the changes to the current scope at each point in the line.
     /// You can use [`ScopeStack::apply`] on each operation in succession to get the stack for a given point.
     /// Look at the code in `highlighter.rs` for an example of doing this for highlighting purposes.
