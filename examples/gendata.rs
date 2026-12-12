@@ -15,13 +15,26 @@ fn usage_and_exit() -> ! {
         "USAGE: gendata synpack source-dir \
               newlines.packdump nonewlines.packdump \
               [metadata.packdump] [metadata extra-source-dir]\n       \
-              gendata themepack source-dir themepack.themedump"
+              gendata themepack source-dir... themepack.themedump"
     );
     ::std::process::exit(2);
 }
 
 fn main() {
-    let mut a = env::args().skip(1);
+    let args: Vec<String> = env::args().skip(1).collect();
+    // The theme folders are named one by one: `testdata` also holds other
+    // packages' themes, which are not syntect's defaults.
+    if let [cmd, theme_dirs @ .., packpath] = args.as_slice() {
+        if cmd == "themepack" && !theme_dirs.is_empty() {
+            let mut ts = ThemeSet::new();
+            for dir in theme_dirs {
+                ts.add_from_folder(dir).unwrap();
+            }
+            dump_to_file(&ts, packpath).unwrap();
+            return;
+        }
+    }
+    let mut a = args.into_iter();
     match (a.next(), a.next(), a.next(), a.next(), a.next(), a.next()) {
         (
             Some(ref cmd),
@@ -61,10 +74,6 @@ fn main() {
                     dump_to_file(&ss_nonewlines.metadata(), metapath).unwrap();
                 }
             }
-        }
-        (Some(ref s), Some(ref theme_dir), Some(ref packpath), ..) if s == "themepack" => {
-            let ts = ThemeSet::load_from_folder(theme_dir).unwrap();
-            dump_to_file(&ts, packpath).unwrap();
         }
         _ => usage_and_exit(),
     }

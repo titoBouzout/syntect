@@ -43,7 +43,7 @@ packs: $(SUBMODULES)
 	cargo run --features=metadata --example gendata -- synpack testdata/Packages assets/default_newlines.packdump assets/default_nonewlines.packdump assets/default_metadata.packdump testdata/DefaultPackage
 
 themes: $(SUBMODULES)
-	cargo run --example gendata -- themepack testdata assets/default.themedump
+	cargo run --example gendata -- themepack testdata/InspiredGitHub.tmtheme testdata/Solarized testdata/spacegray assets/default.themedump
 
 syntest: $(SUBMODULES)
 	@echo Tip: Run make update-known-failures to update the known failures file.

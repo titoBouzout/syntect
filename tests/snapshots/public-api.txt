@@ -102,12 +102,40 @@ impl<'a> core::marker::Unpin for syntect::easy::ScopeRegionIterator<'a>
 impl<'a> core::panic::unwind_safe::RefUnwindSafe for syntect::easy::ScopeRegionIterator<'a>
 impl<'a> core::panic::unwind_safe::UnwindSafe for syntect::easy::ScopeRegionIterator<'a>
 pub mod syntect::highlighting
+pub enum syntect::highlighting::CornerStyle
+pub syntect::highlighting::CornerStyle::Cut
+pub syntect::highlighting::CornerStyle::Round
+pub syntect::highlighting::CornerStyle::Square
+impl core::clone::Clone for syntect::highlighting::CornerStyle
+pub fn syntect::highlighting::CornerStyle::clone(&self) -> syntect::highlighting::CornerStyle
+impl core::cmp::Eq for syntect::highlighting::CornerStyle
+impl core::cmp::PartialEq for syntect::highlighting::CornerStyle
+pub fn syntect::highlighting::CornerStyle::eq(&self, other: &syntect::highlighting::CornerStyle) -> bool
+impl core::fmt::Debug for syntect::highlighting::CornerStyle
+pub fn syntect::highlighting::CornerStyle::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for syntect::highlighting::CornerStyle
+impl core::marker::StructuralPartialEq for syntect::highlighting::CornerStyle
+impl core::str::traits::FromStr for syntect::highlighting::CornerStyle
+pub type syntect::highlighting::CornerStyle::Err = syntect::highlighting::ParseThemeError
+pub fn syntect::highlighting::CornerStyle::from_str(s: &str) -> core::result::Result<syntect::highlighting::CornerStyle, Self::Err>
+impl serde_core::ser::Serialize for syntect::highlighting::CornerStyle
+pub fn syntect::highlighting::CornerStyle::serialize<__S>(&self, __serializer: __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
+impl<'de> serde_core::de::Deserialize<'de> for syntect::highlighting::CornerStyle
+pub fn syntect::highlighting::CornerStyle::deserialize<__D>(__deserializer: __D) -> core::result::Result<Self, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
+impl core::marker::Freeze for syntect::highlighting::CornerStyle
+impl core::marker::Send for syntect::highlighting::CornerStyle
+impl core::marker::Sync for syntect::highlighting::CornerStyle
+impl core::marker::Unpin for syntect::highlighting::CornerStyle
+impl core::panic::unwind_safe::RefUnwindSafe for syntect::highlighting::CornerStyle
+impl core::panic::unwind_safe::UnwindSafe for syntect::highlighting::CornerStyle
 #[non_exhaustive] pub enum syntect::highlighting::ParseThemeError
 pub syntect::highlighting::ParseThemeError::ColorShemeScopeIsNotObject
 pub syntect::highlighting::ParseThemeError::ColorShemeSettingsIsNotObject
 pub syntect::highlighting::ParseThemeError::DuplicateSettings
 pub syntect::highlighting::ParseThemeError::IncorrectColor
+pub syntect::highlighting::ParseThemeError::IncorrectCornerStyle
 pub syntect::highlighting::ParseThemeError::IncorrectFontStyle(alloc::string::String)
+pub syntect::highlighting::ParseThemeError::IncorrectPixels
 pub syntect::highlighting::ParseThemeError::IncorrectSettings
 pub syntect::highlighting::ParseThemeError::IncorrectSyntax
 pub syntect::highlighting::ParseThemeError::IncorrectUnderlineOption
@@ -565,6 +593,11 @@ pub struct syntect::highlighting::ThemeSettings
 pub syntect::highlighting::ThemeSettings::accent: core::option::Option<syntect::highlighting::Color>
 pub syntect::highlighting::ThemeSettings::active_guide: core::option::Option<syntect::highlighting::Color>
 pub syntect::highlighting::ThemeSettings::background: core::option::Option<syntect::highlighting::Color>
+pub syntect::highlighting::ThemeSettings::block_caret: core::option::Option<syntect::highlighting::Color>
+pub syntect::highlighting::ThemeSettings::block_caret_border: core::option::Option<syntect::highlighting::Color>
+pub syntect::highlighting::ThemeSettings::block_caret_corner_radius: core::option::Option<f64>
+pub syntect::highlighting::ThemeSettings::block_caret_corner_style: core::option::Option<syntect::highlighting::CornerStyle>
+pub syntect::highlighting::ThemeSettings::block_caret_underline: core::option::Option<syntect::highlighting::Color>
 pub syntect::highlighting::ThemeSettings::bracket_contents_foreground: core::option::Option<syntect::highlighting::Color>
 pub syntect::highlighting::ThemeSettings::bracket_contents_options: core::option::Option<syntect::highlighting::UnderlineOption>
 pub syntect::highlighting::ThemeSettings::brackets_background: core::option::Option<syntect::highlighting::Color>
@@ -573,22 +606,39 @@ pub syntect::highlighting::ThemeSettings::brackets_options: core::option::Option
 pub syntect::highlighting::ThemeSettings::caret: core::option::Option<syntect::highlighting::Color>
 pub syntect::highlighting::ThemeSettings::find_highlight: core::option::Option<syntect::highlighting::Color>
 pub syntect::highlighting::ThemeSettings::find_highlight_foreground: core::option::Option<syntect::highlighting::Color>
+pub syntect::highlighting::ThemeSettings::fold_marker: core::option::Option<syntect::highlighting::Color>
 pub syntect::highlighting::ThemeSettings::foreground: core::option::Option<syntect::highlighting::Color>
 pub syntect::highlighting::ThemeSettings::guide: core::option::Option<syntect::highlighting::Color>
 pub syntect::highlighting::ThemeSettings::gutter: core::option::Option<syntect::highlighting::Color>
 pub syntect::highlighting::ThemeSettings::gutter_foreground: core::option::Option<syntect::highlighting::Color>
+pub syntect::highlighting::ThemeSettings::gutter_foreground_highlight: core::option::Option<syntect::highlighting::Color>
 pub syntect::highlighting::ThemeSettings::highlight: core::option::Option<syntect::highlighting::Color>
+pub syntect::highlighting::ThemeSettings::implicit_selection_foreground: core::option::Option<syntect::highlighting::Color>
 pub syntect::highlighting::ThemeSettings::inactive_selection: core::option::Option<syntect::highlighting::Color>
+pub syntect::highlighting::ThemeSettings::inactive_selection_border: core::option::Option<syntect::highlighting::Color>
 pub syntect::highlighting::ThemeSettings::inactive_selection_foreground: core::option::Option<syntect::highlighting::Color>
+pub syntect::highlighting::ThemeSettings::invisibles: core::option::Option<syntect::highlighting::Color>
+pub syntect::highlighting::ThemeSettings::line_diff_added: core::option::Option<syntect::highlighting::Color>
+pub syntect::highlighting::ThemeSettings::line_diff_deleted: core::option::Option<syntect::highlighting::Color>
+pub syntect::highlighting::ThemeSettings::line_diff_modified: core::option::Option<syntect::highlighting::Color>
+pub syntect::highlighting::ThemeSettings::line_diff_width: core::option::Option<f64>
 pub syntect::highlighting::ThemeSettings::line_highlight: core::option::Option<syntect::highlighting::Color>
 pub syntect::highlighting::ThemeSettings::minimap_border: core::option::Option<syntect::highlighting::Color>
 pub syntect::highlighting::ThemeSettings::misspelling: core::option::Option<syntect::highlighting::Color>
 pub syntect::highlighting::ThemeSettings::phantom_css: core::option::Option<alloc::string::String>
 pub syntect::highlighting::ThemeSettings::popup_css: core::option::Option<alloc::string::String>
+pub syntect::highlighting::ThemeSettings::rulers: core::option::Option<syntect::highlighting::Color>
+pub syntect::highlighting::ThemeSettings::scroll_highlight: core::option::Option<syntect::highlighting::Color>
+pub syntect::highlighting::ThemeSettings::scroll_selected_highlight: core::option::Option<syntect::highlighting::Color>
 pub syntect::highlighting::ThemeSettings::selection: core::option::Option<syntect::highlighting::Color>
 pub syntect::highlighting::ThemeSettings::selection_border: core::option::Option<syntect::highlighting::Color>
+pub syntect::highlighting::ThemeSettings::selection_border_width: core::option::Option<f64>
+pub syntect::highlighting::ThemeSettings::selection_corner_radius: core::option::Option<f64>
+pub syntect::highlighting::ThemeSettings::selection_corner_style: core::option::Option<syntect::highlighting::CornerStyle>
 pub syntect::highlighting::ThemeSettings::selection_foreground: core::option::Option<syntect::highlighting::Color>
 pub syntect::highlighting::ThemeSettings::shadow: core::option::Option<syntect::highlighting::Color>
+pub syntect::highlighting::ThemeSettings::shadow_width: core::option::Option<f64>
+pub syntect::highlighting::ThemeSettings::sheet_css: core::option::Option<alloc::string::String>
 pub syntect::highlighting::ThemeSettings::stack_guide: core::option::Option<syntect::highlighting::Color>
 pub syntect::highlighting::ThemeSettings::tags_foreground: core::option::Option<syntect::highlighting::Color>
 pub syntect::highlighting::ThemeSettings::tags_options: core::option::Option<syntect::highlighting::UnderlineOption>
