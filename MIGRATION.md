@@ -19,9 +19,11 @@ own features instead:
 | `regex-syntax`, `fnv` | `parsing` |
 
 The parser needs a regex engine. Enabling `parsing`, `html`, `yaml-load`,
-`metadata` or `default-syntaxes` without `regex-onig` or `regex-fancy` (or
-the `default-onig` / `default-fancy` bundles) is now a compile error that
-says so (#291, #710), where it used to fail on unresolved items.
+`metadata` or `default-syntaxes` without `regex-onig`, `regex-fancy` or
+`regex-ferroni` (or the `default-onig` / `default-fancy` bundles) is now a
+compile error that says so (#291, #710), where it used to fail on unresolved
+items. `regex-ferroni` is new: Oniguruma ported to Rust, so no C library is
+needed.
 
 ## Lines carry their newline
 
@@ -124,6 +126,7 @@ or a `first_line_match` that does not compile.
   // after
   let scope = syntect::parsing::with_scope_repo(|repo| repo.build("source.rust"))?;
   ```
+- `SyntaxSetBuilder::remove` is new (#321).
 - `ThemeSettings` has more fields, the global settings Sublime Text documents
   that 5.3 ignored (#515). A struct literal needs `..Default::default()`.
 - `ScopeSelector` has a `conjuncts` field, the stacks an `&` requires (#36).

@@ -61,13 +61,16 @@
 - `ScopeStack::does_match` on an empty stack returns a score instead of panicking [#729]
 - Expand three-digit theme colours (`#abc` is `#aabbcc`) [#723]
 - `fancy-regex` searches in seek mode [#714]
-- Add `ParseState::is_equivalent_to`, which tells whether two states will parse further input identically regardless of how many lines each has consumed [#731]
 - Keep the parser's per-line search cache, and the match regions in it, from one line to the next instead of allocating and freeing them on every line
 - Search for an `embed`'s `escape` once per match instead of once per token, so lines inside embedded code parse faster [#735]
 - A syntax unpacks each context when a parse first reaches it, so first colours come sooner; `SyntaxSet::materialize` unpacks the rest
 - A merge into a built set (`into_builder`, `add_from_folder`, `build`) unpacks, links and compresses again only the syntaxes it changes [#562]
 - Hold less memory per unpacked syntax: each distinct pattern string is compiled once and shared, and patterns, rules and context ids are smaller
-- Prefilter more patterns: on the part before a first lookaround, on what every match ends with, and on a widened reading of a pattern `regex-syntax` cannot parse; several literals are searched with SIMD, and a prefiltered search starts at its first literal
+- Prefilter more patterns: on the part before a first lookaround, on what every match ends with, on a widened reading of a pattern `regex-syntax` cannot parse, and, for the searches that rule an empty match out, on the other literals of a pattern with an empty alternative; several literals are searched with SIMD, a prefiltered search starts at its first literal, and a set of too many literals is cut shorter rather than dropped
+- A pattern that ignores case is read for its literals with case kept, and each reading of a pattern is parsed once: a language's first colours no longer wait on long case-insensitive keyword lists
+- The prefilter reads `\<` and `\>` as the literal brackets Oniguruma reads, not as word boundaries
+- A `\xHH` above `\x7f` is the code point, as Sublime Text reads it: Batch File's `\xFF` delimiter and Vue Component's C1 controls match, where Oniguruma read a byte
+- Add `SyntaxSet::warm` and `Regex::compile_for`, which unpack a syntax and compile its patterns ahead of use, so a caller that knows a syntax is coming can pay for its first colours from another thread
 - The prefilter folds case as Oniguruma does (`(?i)ss` matches `ß`), and a cloned `ParseState` keeps its search cache's line numbering
 - A pushed scope's style reads only the theme selectors filed under its first atom
 - A matched rule runs its own operation instead of a clone of it
@@ -90,13 +93,15 @@
 - `ParseState`, and the highlighters holding one, are `Send` and `Sync` on every engine ([#297])
 - Add `SyntaxSetBuilder::remove`, which reaches the syntaxes of a set taken back by `into_builder` and keeps `path_syntaxes` right ([#321], [#322])
 - Building the parser with no regex engine fails with an error naming the engines ([#291], [#710])
+- Add a third regex engine, `regex-ferroni`: [Ferroni](https://crates.io/crates/ferroni), Oniguruma ported to Rust, given Oniguruma's own syntax; it reads the same scope operations as Oniguruma on every file of the test corpus
 - Add `ignore_bad_patterns` on `ParseState`, `HighlightLines` and `ClassedHTMLGenerator`: a pattern the regex engine cannot compile matches nothing, and the line's `warnings` name it, instead of the line failing ([#564])
 
 ### Dependencies
 
 - Update `fancy-regex` to `0.21`, which compiles regexes faster and parses faster
 - Update `yaml-rust2` to `0.13` ([#609])
-- `regex-onig` and `regex-fancy` enable `parsing`, which they cannot build without
+- `regex-onig`, `regex-fancy` and `regex-ferroni` enable `parsing`, which they cannot build without
+- Add `ferroni` 2.9 as an optional dependency, behind `regex-ferroni`
 - Replace `bincode` with `serde-wincode`; dumps already on disk still load. Fixes [#606] and [#623] ([#694], [#705])
 - Require `plist` 1.10 ([#703], [#705])
 - Drop `fnv` [#705]
@@ -105,6 +110,11 @@
 ### Docs
 
 - Document the regex feature a parser documentation build needs [#730]
+- Every public function that returns a `Result` says when it fails, and CI denies `clippy::missing_errors_doc` ([#440])
+- `MIGRATION.md` says what moving from 5.3 asks of a program ([#622])
+- `ASSETS.md` says where each bundled syntax and theme comes from, and under which licence ([#301])
+- Remove the codecov badge and config: no job uploads coverage ([#496])
+- `parse_line` and `highlight_line` say a line keeps its `\n`
 
 ## [Version 5.3.0](https://github.com/trishume/syntect/compare/v5.2.0...v5.3.0)
 
@@ -158,11 +168,17 @@
 [#248]: https://github.com/trishume/syntect/issues/248
 [#291]: https://github.com/trishume/syntect/issues/291
 [#297]: https://github.com/trishume/syntect/issues/297
+[#301]: https://github.com/trishume/syntect/issues/301
 [#321]: https://github.com/trishume/syntect/issues/321
 [#322]: https://github.com/trishume/syntect/pull/322
 [#394]: https://github.com/trishume/syntect/issues/394
+[#432]: https://github.com/trishume/syntect/pull/432
+[#440]: https://github.com/trishume/syntect/issues/440
 [#446]: https://github.com/trishume/syntect/issues/446
 [#449]: https://github.com/trishume/syntect/issues/449
+[#468]: https://github.com/trishume/syntect/issues/468
+[#481]: https://github.com/trishume/syntect/issues/481
+[#496]: https://github.com/trishume/syntect/issues/496
 [#512]: https://github.com/trishume/syntect/issues/512
 [#515]: https://github.com/trishume/syntect/issues/515
 [#528]: https://github.com/trishume/syntect/pull/528
@@ -171,11 +187,14 @@
 [#533]: https://github.com/trishume/syntect/pull/533
 [#534]: https://github.com/trishume/syntect/pull/534
 [#539]: https://github.com/trishume/syntect/pull/539
+[#540]: https://github.com/trishume/syntect/pull/540
+[#541]: https://github.com/trishume/syntect/issues/541
 [#542]: https://github.com/trishume/syntect/pull/542
 [#543]: https://github.com/trishume/syntect/pull/543
 [#548]: https://github.com/trishume/syntect/pull/548
 [#553]: https://github.com/trishume/syntect/pull/553
 [#554]: https://github.com/trishume/syntect/pull/554
+[#562]: https://github.com/trishume/syntect/issues/562
 [#564]: https://github.com/trishume/syntect/pull/564
 [#567]: https://github.com/trishume/syntect/pull/567
 [#568]: https://github.com/trishume/syntect/pull/568
@@ -198,14 +217,19 @@
 [#597]: https://github.com/trishume/syntect/pull/597
 [#598]: https://github.com/trishume/syntect/pull/598
 [#606]: https://github.com/trishume/syntect/issues/606
+[#607]: https://github.com/trishume/syntect/issues/607
+[#609]: https://github.com/trishume/syntect/pull/609
 [#610]: https://github.com/trishume/syntect/pull/610
 [#612]: https://github.com/trishume/syntect/pull/612
 [#614]: https://github.com/trishume/syntect/pull/614
 [#615]: https://github.com/trishume/syntect/pull/615
+[#617]: https://github.com/trishume/syntect/issues/617
 [#619]: https://github.com/trishume/syntect/issues/619
+[#622]: https://github.com/trishume/syntect/issues/622
 [#623]: https://github.com/trishume/syntect/issues/623
 [#626]: https://github.com/trishume/syntect/issues/626
 [#631]: https://github.com/trishume/syntect/issues/631
+[#647]: https://github.com/trishume/syntect/issues/647
 [#648]: https://github.com/trishume/syntect/pull/648
 [#650]: https://github.com/trishume/syntect/issues/650
 [#654]: https://github.com/trishume/syntect/pull/654
