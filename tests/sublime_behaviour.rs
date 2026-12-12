@@ -1753,6 +1753,101 @@ contexts:
         );
     }
 
+    /// What a target's `clear_scopes` takes from the trigger of the `set` or
+    /// `push` that enters it. Each answer is Sublime Text's, for this
+    /// definition with the parts named.
+    #[test]
+    fn a_clearing_target_clears_the_trigger_once_for_each_context_after_it() {
+        fn definition(op: &str, targets: &str, clear: &str, body: &str, cur: &str) -> String {
+            format!(
+                r#"%YAML 1.2
+---
+name: Clearing
+scope: source.c
+version: 2
+contexts:
+  main:
+    - match: '(?=\S)'
+      push: grand
+  grand:
+    - meta_content_scope: grand.mcs
+    - match: 'G'
+      push: outer
+  outer:
+    - meta_content_scope: outer.mcs
+    - match: 'F'
+      push: parent
+  parent:
+    - meta_content_scope: parent.mcs
+    - match: '\('
+      push: cur
+  cur:
+{cur}    - match: ':'
+      scope: trigger
+      {op}: {targets}
+    - match: '(?=\S)'
+      pop: 1
+  body:
+    - clear_scopes: {clear}
+{body}    - match: '\w+'
+      scope: word
+      pop: 1
+  helper:
+    - match: '(?=\S)'
+      pop: 1
+  mid:
+    - meta_scope: mid.ms
+    - match: '(?=\S)'
+      pop: 1
+"#
+            )
+        }
+        let ms = "    - meta_scope: body.ms\n";
+        let at = |op: &str, targets: &str, clear: &str, body: &str, cur: &str| {
+            let set = set_of(&[&definition(op, targets, clear, body, &cur.replace("\\n", "\n"))]);
+            (
+                stack_at(&set, "Clearing", "GF(:foo\n", "trigger"),
+                stack_at(&set, "Clearing", "GF(:foo\n", "word"),
+            )
+        };
+        let after = "source.c grand.mcs outer.mcs body.ms word";
+        let cases = [
+            ("set", "body", "1", ms, "", "source.c grand.mcs outer.mcs body.ms trigger"),
+            ("set", "[body, helper]", "1", ms, "", "source.c grand.mcs body.ms trigger"),
+            ("set", "[body, helper, helper]", "1", ms, "", "source.c body.ms trigger"),
+            ("set", "[body, mid]", "1", ms, "", "source.c grand.mcs body.ms mid.ms trigger"),
+            ("set", "[helper, body]", "1", ms, "", "source.c grand.mcs outer.mcs body.ms trigger"),
+            ("push", "[body, helper]", "1", ms, "", "source.c grand.mcs body.ms trigger"),
+            ("set", "[body, helper]", "2", ms, "", "body.ms trigger"),
+            // The leaving context's meta_content_scope comes off before the
+            // trigger of a set, so a set from it is as bare as one from nothing.
+            (
+                "set",
+                "[body, helper]",
+                "1",
+                ms,
+                "    - meta_content_scope: cur.mcs\n",
+                "source.c grand.mcs body.ms trigger",
+            ),
+        ];
+        for (op, targets, clear, body, cur, trigger) in cases {
+            let (seen, word) = at(op, targets, clear, body, cur);
+            assert_eq!(seen, trigger, "{op}: {targets}, clear_scopes: {clear}, cur {cur:?}");
+            let after = if clear == "1" { after } else { "source.c grand.mcs body.ms word" };
+            assert_eq!(word, after, "{op}: {targets}, clear_scopes: {clear}: after the trigger");
+        }
+        // A scope of the firing context's own on top is all the clear takes.
+        let (seen, _) = at("push", "[body, helper, helper]", "1", ms, "    - meta_content_scope: cur.mcs\n");
+        assert_eq!(seen, "source.c grand.mcs outer.mcs parent.mcs body.ms trigger");
+        let (seen, word) = at("set", "[body, helper]", "1", ms, "    - meta_scope: cur.ms\n");
+        assert_eq!(seen, "source.c grand.mcs outer.mcs parent.mcs body.ms trigger");
+        assert_eq!(word, after);
+        // And a target with no meta_scope clears once.
+        let mcs = "    - meta_content_scope: body.mcs\n";
+        let (seen, _) = at("set", "[body, helper, helper]", "1", mcs, "");
+        assert_eq!(seen, "source.c grand.mcs outer.mcs trigger");
+    }
+
     /// The trigger of a `pop: N + set:` whose target clears sees the unwound
     /// stack, not the leaving frame's `meta_scope` under the target's.
     #[test]
