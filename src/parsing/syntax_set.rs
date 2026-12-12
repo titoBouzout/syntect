@@ -1558,20 +1558,6 @@ impl SyntaxSetBuilder {
             Self::resolve_extends(syntax_definitions, &path_syntaxes);
         warnings.extend(extends_warnings);
 
-        // And only now are the regexes final, so only now can
-        // a `captures:` mapping be narrowed to the groups that consume. Doing
-        // it while reading the YAML measures a child's regex before its
-        // parent's variables exist — see `parse_captures`. Without YAML loading
-        // there was no YAML read here, and a dump was narrowed when it was built.
-        #[cfg(feature = "yaml-load")]
-        let syntax_definitions: Vec<SyntaxDefinition> = syntax_definitions
-            .into_iter()
-            .map(|mut syntax| {
-                crate::parsing::yaml_load::filter_captures_to_consuming_groups(&mut syntax);
-                syntax
-            })
-            .collect();
-
         // What each syntax packs ahead of its contexts: its variables and newline mode.
         let mut heads = Vec::new();
         let mut syntaxes = Vec::with_capacity(syntax_definitions.len());

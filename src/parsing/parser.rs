@@ -879,6 +879,10 @@ impl TokenBudget<'_> {
 /// before any inner group). Empty captures are skipped because they'd
 /// otherwise sort a Pop before its Push. The returned ops are already
 /// position-ordered and safe to append to a parser ops vec.
+///
+/// A group is coloured only where it overlaps the match, as Sublime Text
+/// does: one inside a lookahead that runs past the match's end stops there,
+/// and one wholly before or after the match is not coloured at all.
 fn build_capture_ops(
     capture_map: &CaptureMapping,
     regions: &Region,
@@ -915,11 +919,15 @@ fn build_capture_ops(
     if version < 2 {
         ordered.sort_by_key(|(cap_index, _)| *cap_index);
     }
+    let Some((match_start, match_end)) = regions.pos(0) else {
+        return Vec::new();
+    };
     let mut last_start = 0;
     let mut map: Vec<((usize, i32), ScopeStackOp)> = Vec::new();
     for &(cap_index, ref scopes) in ordered.into_iter() {
         if let Some((cap_start, cap_end)) = regions.pos(cap_index) {
-            if cap_start == cap_end {
+            let (cap_start, cap_end) = (cap_start.max(match_start), cap_end.min(match_end));
+            if cap_start >= cap_end {
                 continue;
             }
             if version < 2 {
@@ -3991,26 +3999,10 @@ impl ParseState {
         };
 
         // Apply escape_captures scopes
+        // Escape captures never took version 1's capture-order cursor, which
+        // version 2's rules leave out.
         if let Some(ref capture_map) = escape_captures {
-            let mut map: Vec<((usize, i32), ScopeStackOp)> = Vec::new();
-            for &(cap_index, ref scopes) in capture_map.iter() {
-                if let Some((cap_start, cap_end)) = regions.pos(cap_index) {
-                    if cap_start == cap_end {
-                        continue;
-                    }
-                    for scope in scopes.iter() {
-                        map.push((
-                            (cap_start, -((cap_end - cap_start) as i32)),
-                            ScopeStackOp::Push(*scope),
-                        ));
-                    }
-                    map.push(((cap_end, i32::MIN), ScopeStackOp::Pop(scopes.len())));
-                }
-            }
-            map.sort_by_key(|(at, _)| *at);
-            for ((index, _), op) in map.into_iter() {
-                ops.push((index, op));
-            }
+            ops.extend(build_capture_ops(capture_map, regions, 2));
         }
 
         // — and off again after the token.
@@ -6238,6 +6230,57 @@ contexts:
 
         let mut state = ParseState::new(&syntax_set.syntaxes()[0]);
         ops(&mut state, line, &syntax_set)
+    }
+
+    /// Asked of Sublime Text with this definition: a group is coloured where
+    /// it overlaps the match, a lookaround's included, and nowhere else.
+    #[test]
+    fn a_capture_is_coloured_where_it_overlaps_the_match() {
+        let syntax = SyntaxDefinition::load_from_str(
+            r#"
+name: Captures
+scope: source.cap
+contexts:
+  main:
+    - match: 'A(?=(BC))'
+      captures:
+        1: after.end
+    - match: '(?<=(XY))Z'
+      captures:
+        1: before.start
+    - match: '(?=(fo))foo'
+      captures:
+        1: inside.match
+    - match: '(mm(?=(mmnn)))(mm)'
+      captures:
+        1: outer.one
+        2: look.two
+        3: three
+"#,
+            true,
+            None,
+        )
+        .unwrap();
+        let ss = link(syntax);
+        let scoped = |line: &str| {
+            let mut state = ParseState::new(&ss.syntaxes()[0]);
+            ops(&mut state, line, &ss)
+                .into_iter()
+                .skip(1)
+                .map(|(at, op)| match op {
+                    ScopeStackOp::Push(scope) => format!("{at}+{scope}"),
+                    ScopeStackOp::Pop(n) => format!("{at}-{n}"),
+                    other => format!("{at}{other:?}"),
+                })
+                .collect::<Vec<_>>()
+        };
+        assert!(scoped("ABC\n").is_empty());
+        assert!(scoped("XYZ\n").is_empty());
+        assert_eq!(scoped("foo\n"), ["0+inside.match", "2-1"]);
+        assert_eq!(
+            scoped("mmmmnn\n"),
+            ["0+outer.one", "2-1", "2+look.two", "2+three", "4-1", "4-1"]
+        );
     }
 
     fn link(syntax: SyntaxDefinition) -> SyntaxSet {
