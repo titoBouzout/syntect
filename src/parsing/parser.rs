@@ -784,24 +784,38 @@ fn trigger_clear(targets: &[&Context], index: usize, bare: bool) -> Option<Clear
 /// `meta_scope`s of the targets before it, and the `meta_scope`s that are
 /// left on top. Asked of Sublime Text: `[body, midclr]` clears `body`'s
 /// `meta_scope` off the trigger, `[midclr, body]` the stack under it.
-fn trigger_ops(targets: &[&Context], bare: bool) -> (Option<ClearAmount>, Vec<Scope>) {
-    let mut kept: Vec<Scope> = Vec::new();
+/// The kept atoms go straight onto `ops` as pushes at `index` when it is
+/// given — this runs on every v2 push and set — and only their count otherwise.
+fn trigger_ops(
+    targets: &[&Context],
+    bare: bool,
+    mut ops: Option<(usize, &mut Vec<(usize, ScopeStackOp)>)>,
+) -> (Option<ClearAmount>, usize) {
+    let mut kept = 0;
     let mut under = 0;
     let mut all = false;
-    for (index, ctx) in targets.iter().enumerate() {
-        match trigger_clear(targets, index, bare) {
+    for (at, ctx) in targets.iter().enumerate() {
+        let dropped = match trigger_clear(targets, at, bare) {
             Some(ClearAmount::TopN(n)) => {
-                let from_kept = n.min(kept.len());
-                kept.truncate(kept.len() - from_kept);
+                let from_kept = n.min(kept);
                 under += n - from_kept;
+                from_kept
             }
             Some(ClearAmount::All) => {
-                kept.clear();
                 all = true;
+                kept
             }
-            None => {}
+            None => 0,
+        };
+        kept = kept - dropped + ctx.meta_scope.len();
+        if let Some((index, ops)) = ops.as_mut() {
+            ops.truncate(ops.len() - dropped);
+            ops.extend(
+                ctx.meta_scope
+                    .iter()
+                    .map(|scope| (*index, ScopeStackOp::Push(*scope))),
+            );
         }
-        kept.extend(ctx.meta_scope.iter().copied());
     }
     let cleared = if all {
         Some(ClearAmount::All)
@@ -3073,10 +3087,22 @@ impl ParseState {
             } => (false, ctx_refs, 1, *pop_count),
             _ => return Ok(()),
         };
-        let targets = context_refs
-            .iter()
-            .map(|r| r.resolve(syntax_set))
-            .collect::<Result<Vec<_>, _>>()?;
+        // One target is the common case, and needs no list to be built.
+        let one;
+        let many;
+        let targets: &[&Context] = match context_refs.as_slice() {
+            [only] => {
+                one = [only.resolve(syntax_set)?];
+                &one
+            }
+            refs => {
+                many = refs
+                    .iter()
+                    .map(|r| r.resolve(syntax_set))
+                    .collect::<Result<Vec<_>, _>>()?;
+                &many
+            }
+        };
         let skipped = self.stack.last().map_or(0, |level| level.mcs_skipped);
         let cur_mcs = cur_context.meta_content_scope.get(skipped..).unwrap_or(&[]);
         // The popped frames' `meta_scope` atoms a lookahead keeps off its trigger.
@@ -3088,7 +3114,7 @@ impl ParseState {
                 .meta_scope
                 .len();
         }
-        let (cleared, kept) = trigger_ops(&targets, fires_bare(is_set, cur_context));
+        let bare = fires_bare(is_set, cur_context);
 
         if initial {
             if is_set && cur_mcs.len() + file_level.len() > 0 {
@@ -3105,12 +3131,14 @@ impl ParseState {
                         .map(|scope| (index, ScopeStackOp::Push(*scope))),
                 );
             }
-            if let Some(amount) = cleared {
-                ops.push((index, ScopeStackOp::Clear(amount)));
+            // The clear goes before the kept atoms, which are only known once pushed.
+            let mark = ops.len();
+            if let (Some(amount), _) = trigger_ops(targets, bare, Some((index, ops))) {
+                ops.insert(mark, (index, ScopeStackOp::Clear(amount)));
             }
-            ops.extend(kept.iter().map(|scope| (index, ScopeStackOp::Push(*scope))));
             return Ok(());
         }
+        let (cleared, kept) = trigger_ops(targets, bare, None);
 
         // Nothing to undo and nothing to add: the trigger's meta scopes are the
         // targets' own, and they stay.
@@ -3128,8 +3156,8 @@ impl ParseState {
         if settled {
             return Ok(());
         }
-        if !kept.is_empty() {
-            ops.push((index, ScopeStackOp::Pop(kept.len())));
+        if kept > 0 {
+            ops.push((index, ScopeStackOp::Pop(kept)));
         }
         if cleared.is_some() {
             ops.push((index, ScopeStackOp::Restore));
@@ -3176,7 +3204,7 @@ impl ParseState {
             }
         }
         let mut prev_embed_scope_replaces = false;
-        for (r, ctx) in context_refs.iter().zip(&targets) {
+        for (r, ctx) in context_refs.iter().zip(targets) {
             if let Some(clear_amount) = ctx.clear_scopes {
                 ops.push((index, ScopeStackOp::Clear(clear_amount)));
             }
