@@ -115,6 +115,26 @@ jobs:
       run: |
         cargo doc
 
+  minimal-versions:
+    name: Build against the oldest versions Cargo.toml allows
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@v6
+    - uses: dtolnay/rust-toolchain@nightly
+    - uses: taiki-e/install-action@v2
+      with:
+        tool: cargo-hack
+    # Each dependency at the oldest version its requirement admits, so a
+    # requirement below what the code uses fails here and not for a user
+    # (#446). Development dependencies never reach a user, and one crate
+    # cannot hold two floors in this mode, so they are left out.
+    - name: Check the library at its direct minimal versions
+      run: |
+        cargo hack --remove-dev-deps
+        cargo -Z direct-minimal-versions generate-lockfile
+        cargo check --lib --all-features
+        cargo check --lib --no-default-features --features default-fancy
+
   check-feature-powerset:
     name: Check feature powerset
     runs-on: ubuntu-latest
