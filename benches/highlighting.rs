@@ -35,7 +35,7 @@ fn highlighting_benchmark(c: &mut Criterion) {
     ] {
         let path = utils::get_test_file_path(input);
         // don't load from dump so we don't count lazy regex compilation time
-        let ss = SyntaxSet::load_defaults_nonewlines();
+        let ss = SyntaxSet::load_defaults_newlines();
         let ts = ThemeSet::load_defaults();
         let syntax = ss.find_syntax_for_file(path).unwrap().unwrap();
         let s = std::fs::read_to_string(path).unwrap();

@@ -17,7 +17,7 @@
 - `Pattern` enum: new `IncludeWithPrototype` variant [#610]
 - `SyntaxDefinition` struct: new `extends` and `version` fields [#610]
 - `SyntaxReference` struct: new `version` field [#610]
-- `SCOPE_REPO` type changed from `once_cell::sync::Lazy<...>` to `std::sync::LazyLock<...>` [#576]
+- `SCOPE_REPO` is no longer public: `with_scope_repo(|repo| ...)` runs a closure with the scope repository held, without exposing how it is shared ([#575], [#626])
 - Remove external dependency types from the public API ([#512])
 - Drop `once_cell` dependency, replaced by `std::sync::{LazyLock, OnceLock}` ([#576])
 - `ParseLineOutput::replayed` is now `Vec<(usize, Vec<(usize, ScopeStackOp)>)>`: each correction carries the line it is for [#705]
@@ -25,6 +25,14 @@
 - `ScopeSelector` gains `conjuncts`, the stacks a `&` requires [#705]
 - The non-consuming loop guard from [#706] is replaced by Sublime Text's own limit: 33 zero-width `push`, `set`, `branch` or `embed` actions at one position, then the rest of the line is left unread [#705]
 - A rule naming `main` no longer repeats the file scope, and the file level holds `main`'s `meta_content_scope` [#705]
+- A `push`, `set` or `embed` of a syntax the set does not have is Plain Text, and an `include` of one is skipped, as Sublime Text does ([#248], [#449]); a built set always has a Plain Text syntax
+- A `captures:` group is coloured where it overlaps the match, a lookaround's included, rather than dropped at load ([#648])
+- A version 2 target's `clear_scopes` clears its trigger once for itself and once for each context after it up to the next that clears, every target in turn, pop counts included, as Sublime Text does ([#670])
+- `ParseLineOutput::replayed` names each line once, with its last reading ([#655])
+- A `clear_scopes` of 0 or below, `false` or a string is `ParseSyntaxError::BadClearScopes`, as Sublime Text refuses it; a fraction is cut to its whole part
+- `ThemeSettings` gains the 22 global settings Sublime Text documents that it did not read, among them `gutter_foreground_highlight` ([#515]); `CornerStyle` and two `ParseThemeError` variants are new
+- The dump format changed again: a syntax's links to other syntaxes, and a theme's settings
+- `SyntaxSet::load_defaults_nonewlines` is deprecated, and so is loading with `lines_include_newline: false`: give each line with its `\n` ([#394])
 
 ### Improvements
 
@@ -80,6 +88,9 @@
 - A hidden syntax is loaded without compiling its patterns alone, as a child of `extends` is: a base naming variables only the syntax extending it defines loads, its child colours, and it is not warned about ([#607])
 - Add `SyntaxSet::from_uncompressed_static`, which reads a dump in static memory without copying its packed contexts; `load_defaults_newlines` and `load_defaults_nonewlines` use it
 - Dumps are compressed and read with flate2's `zlib-rs` backend instead of `miniz_oxide`: a syntax opens about a third faster and the bundled dumps are 2% smaller
+- `ParseState`, and the highlighters holding one, are `Send` and `Sync` on every engine ([#297])
+- Add `SyntaxSetBuilder::remove`, which reaches the syntaxes of a set taken back by `into_builder` and keeps `path_syntaxes` right ([#321], [#322])
+- Building the parser with no regex engine fails with an error naming the engines ([#291], [#710])
 
 ### Dependencies
 
@@ -89,6 +100,7 @@
 - Replace `bincode` with `serde-wincode`; dumps already on disk still load. Fixes [#606] and [#623] ([#694], [#705])
 - Require `plist` 1.10 ([#703], [#705])
 - Drop `fnv` [#705]
+- Raise the floors to versions syntect builds with: `regex-syntax` 0.8.5, `serde` and `serde_derive` 1.0.220, `serde_json` 1.0.70; CI checks the library at its direct minimal versions ([#446])
 
 ### Docs
 
@@ -143,7 +155,16 @@
 [#59]: https://github.com/trishume/syntect/issues/59
 [#175]: https://github.com/trishume/syntect/issues/175
 [#202]: https://github.com/trishume/syntect/issues/202
+[#248]: https://github.com/trishume/syntect/issues/248
+[#291]: https://github.com/trishume/syntect/issues/291
+[#297]: https://github.com/trishume/syntect/issues/297
+[#321]: https://github.com/trishume/syntect/issues/321
+[#322]: https://github.com/trishume/syntect/pull/322
+[#394]: https://github.com/trishume/syntect/issues/394
+[#446]: https://github.com/trishume/syntect/issues/446
+[#449]: https://github.com/trishume/syntect/issues/449
 [#512]: https://github.com/trishume/syntect/issues/512
+[#515]: https://github.com/trishume/syntect/issues/515
 [#528]: https://github.com/trishume/syntect/pull/528
 [#530]: https://github.com/trishume/syntect/pull/530
 [#531]: https://github.com/trishume/syntect/pull/531
@@ -160,6 +181,7 @@
 [#568]: https://github.com/trishume/syntect/pull/568
 [#569]: https://github.com/trishume/syntect/pull/569
 [#571]: https://github.com/trishume/syntect/pull/571
+[#575]: https://github.com/trishume/syntect/issues/575
 [#576]: https://github.com/trishume/syntect/pull/576
 [#577]: https://github.com/trishume/syntect/pull/577
 [#579]: https://github.com/trishume/syntect/pull/579
@@ -182,10 +204,14 @@
 [#615]: https://github.com/trishume/syntect/pull/615
 [#619]: https://github.com/trishume/syntect/issues/619
 [#623]: https://github.com/trishume/syntect/issues/623
+[#626]: https://github.com/trishume/syntect/issues/626
 [#631]: https://github.com/trishume/syntect/issues/631
+[#648]: https://github.com/trishume/syntect/pull/648
 [#650]: https://github.com/trishume/syntect/issues/650
 [#654]: https://github.com/trishume/syntect/pull/654
+[#655]: https://github.com/trishume/syntect/pull/655
 [#656]: https://github.com/trishume/syntect/issues/656
+[#670]: https://github.com/trishume/syntect/pull/670
 [#674]: https://github.com/trishume/syntect/pull/674
 [#678]: https://github.com/trishume/syntect/pull/678
 [#687]: https://github.com/trishume/syntect/pull/687
@@ -194,6 +220,7 @@
 [#705]: https://github.com/trishume/syntect/pull/705
 [#706]: https://github.com/trishume/syntect/pull/706
 [#709]: https://github.com/trishume/syntect/pull/709
+[#710]: https://github.com/trishume/syntect/issues/710
 [#712]: https://github.com/trishume/syntect/issues/712
 [#714]: https://github.com/trishume/syntect/pull/714
 [#719]: https://github.com/trishume/syntect/pull/719

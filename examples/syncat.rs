@@ -65,6 +65,8 @@ fn main() {
     let mut ss = if matches.opt_present("no-default-syntaxes") {
         SyntaxSet::new()
     } else if no_newlines {
+        // `-n` exists to run the deprecated mode.
+        #[allow(deprecated)]
         SyntaxSet::load_defaults_nonewlines()
     } else {
         SyntaxSet::load_defaults_newlines()
