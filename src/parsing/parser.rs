@@ -5,7 +5,6 @@ use crate::parsing::syntax_definition::ContextId;
 use crate::parsing::syntax_set::{SyntaxReference, SyntaxSet};
 use regex_syntax::escape;
 use std::collections::HashMap;
-use std::hash::{BuildHasherDefault, Hasher};
 use std::num::NonZeroUsize;
 use std::time::{Duration, Instant};
 
@@ -586,20 +585,63 @@ struct SearchCache {
     skipped: Vec<String>,
 }
 
-/// Keyed by each pattern's address: a pointer would make the state neither
-/// `Send` nor `Sync` (#297), and the address is all the key ever used of it.
-type Filing = HashMap<usize, Filed, BuildHasherDefault<PtrHasher>>;
+/// One slot per pattern of every context the walk has reached, each context's
+/// side by side from the base filed under its id: a token reads its patterns'
+/// answers in order, where a map by pattern cost a cache miss per pattern.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+struct Filing {
+    /// By syntax, then by context, the base of its slots, or `NO_BASE`.
+    bases: Vec<Vec<usize>>,
+    slots: Vec<Filed>,
+    /// Each slot's match, apart so that the slots a token passes over stay small.
+    regions: Vec<Region>,
+}
+
+const NO_BASE: usize = usize::MAX;
+
+/// What a new [`Filing`] reserves.
+const FRESH_SLOTS: usize = 512;
+
+impl Filing {
+    /// Where the slots of `context`'s patterns start, made on first use.
+    fn base(&mut self, context: ContextId, patterns: usize) -> usize {
+        let (syntax, index) = (context.syntax_index(), context.context_index());
+        if self.bases.len() <= syntax {
+            self.bases.resize_with(syntax + 1, Vec::new);
+        }
+        let bases = &mut self.bases[syntax];
+        if bases.len() <= index {
+            bases.resize(index + 1, NO_BASE);
+        }
+        if bases[index] == NO_BASE {
+            bases[index] = self.slots.len();
+            self.slots.resize(bases[index] + patterns, Filed::default());
+            self.regions
+                .resize_with(bases[index] + patterns, Region::new);
+        }
+        bases[index]
+    }
+}
 
 /// One pattern's answer in a [`SearchCache`]: searched from `origin`, and the
-/// match in `region` when `matched`. Filed by the walk numbered `walk`; under
-/// any other walk the entry is stale and only `region`'s storage is used, as
-/// the place the next search writes into.
-#[derive(Debug, Clone, PartialEq, Eq)]
+/// match `start..end` when `matched`, whose groups are in the slot's region.
+/// Filed by the walk numbered `walk`; under any other walk the entry is stale
+/// and only the region's storage is used, as the place the next search writes into.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 struct Filed {
     walk: u64,
     origin: usize,
+    start: usize,
+    end: usize,
     matched: bool,
-    region: Region,
+}
+
+impl Filed {
+    /// Searched from at or before `start` under this walk, and not passed
+    /// since: still the first match from there.
+    fn answers(&self, walk: u64, start: usize) -> bool {
+        self.walk == walk && self.origin <= start && (!self.matched || self.start >= start)
+    }
 }
 
 /// The search caches of lines already parsed, kept for the next ones so that
@@ -618,8 +660,12 @@ impl Scratch {
     /// A cache for a new walk, numbered apart from every walk before it.
     fn take(&mut self) -> SearchCache {
         self.walks += 1;
-        let entries = self.filings.pop().unwrap_or_else(|| {
-            HashMap::with_capacity_and_hasher(128, BuildHasherDefault::default())
+        // Room up front for the patterns a few lines reach, so a fresh state
+        // does not regrow and copy its slots as each context comes into reach.
+        let entries = self.filings.pop().unwrap_or_else(|| Filing {
+            slots: Vec::with_capacity(FRESH_SLOTS),
+            regions: Vec::with_capacity(FRESH_SLOTS),
+            ..Filing::default()
         });
         SearchCache {
             entries,
@@ -685,27 +731,6 @@ impl EscapeSearch {
                 .as_ref()
                 .is_none_or(|region| region.pos(0).unwrap().0 >= start)
             && self.regex_str == regex.regex_str()
-    }
-}
-
-/// The cache is keyed by a pointer, and one multiply spreads a
-/// pointer as well as FNV's eight dependent rounds do (#720).
-#[derive(Default)]
-struct PtrHasher(u64);
-
-impl Hasher for PtrHasher {
-    fn write(&mut self, bytes: &[u8]) {
-        for &b in bytes {
-            self.0 = (self.0.rotate_left(8) ^ b as u64).wrapping_mul(0x9e37_79b9_7f4a_7c15);
-        }
-    }
-
-    fn write_usize(&mut self, n: usize) {
-        self.0 = (n as u64).wrapping_mul(0x9e37_79b9_7f4a_7c15);
-    }
-
-    fn finish(&self) -> u64 {
-        self.0 ^ (self.0 >> 32)
     }
 }
 
@@ -1528,7 +1553,7 @@ impl ParseState {
         self.scratch.give_back(std::mem::replace(
             &mut walk.search_cache,
             SearchCache {
-                entries: HashMap::default(),
+                entries: Filing::default(),
                 walk: 0,
                 skipped: Vec::new(),
             },
@@ -1951,7 +1976,22 @@ impl ParseState {
         for (from_with_proto, ctx, captures) in context_chain {
             for run in pattern_runs(syntax_set, *ctx)? {
                 let pat_context = syntax_set.get_context(&run.context)?;
+                let base = search_cache
+                    .entries
+                    .base(run.context, pat_context.patterns.len());
                 for pat_index in run.from as usize..run.to as usize {
+                    // An answer already filed that cannot beat the best so far
+                    // is passed over without reading the pattern at all.
+                    if captures.is_none() && search_end == line.len() {
+                        let filed = &search_cache.entries.slots[base + pat_index];
+                        if filed.answers(search_cache.walk, start)
+                            && (!filed.matched
+                                || filed.start > min_start
+                                || (filed.start == min_start && !pop_would_loop))
+                        {
+                            continue;
+                        }
+                    }
                     let match_pat = pat_context.match_at(pat_index)?;
 
                     // The branch that just ran out at this byte
@@ -1969,20 +2009,18 @@ impl ParseState {
                         }
                     }
 
-                    if let Some(match_region) = self
+                    if let Some((match_start, match_end, match_region)) = self
                         .search_with_end(
                             line,
                             start,
                             search_end,
                             match_pat,
                             captures,
-                            search_cache,
+                            (search_cache, base + pat_index),
                             regions,
                         )
                         .map_err(|error| *error)?
                     {
-                        let (match_start, match_end) = match_region.pos(0).unwrap();
-
                         // println!("matched pattern {:?} at start {} end {} (pop would loop: {}, min start: {}, initial start: {}, check_pop_loop: {}, stack_len: {})", match_pat, match_start, match_end, pop_would_loop, min_start, start, check_pop_loop, self.stack.len());
 
                         if match_start < min_start || (match_start == min_start && pop_would_loop) {
@@ -2096,12 +2134,9 @@ impl ParseState {
         search_end: usize,
         match_pat: &MatchPattern,
         captures: Option<&(Region, String)>,
-        search_cache: &'c mut SearchCache,
+        (search_cache, slot): (&'c mut SearchCache, usize),
         regions: &'c mut Region,
-    ) -> Result<Option<&'c Region>, Box<ParsingError>> {
-        // println!("{} - {:?} - {:?}", match_pat.regex_str, match_pat.has_captures, cur_level.captures.is_some());
-        let pattern_key = std::ptr::from_ref(match_pat).addr();
-
+    ) -> Result<Option<(usize, usize, &'c Region)>, Box<ParsingError>> {
         // The cache is about *this* line, and a truncated
         // search is about a shorter one — see the haystack below. A `None`
         // cached from a full-line search is "this pattern does not match here",
@@ -2152,35 +2187,32 @@ impl ParseState {
         // Searched from at or before `start`, and not passed since: still the
         // first match from here.
         let walk = search_cache.walk;
-        let current = |filed: &Filed| {
-            filed.walk == walk
-                && filed.origin <= start
-                && (!filed.matched || filed.region.pos(0).unwrap().0 >= start)
-        };
-        let found = if can_cache && !cut {
+        let (match_start, match_end, region) = if can_cache && !cut {
             // A stale entry, or one passed or searched from past `start` before
             // a rewind: searched again from here, into its own region.
             let SearchCache {
                 entries, skipped, ..
             } = search_cache;
-            let filed = entries.entry(pattern_key).or_insert_with(|| Filed {
-                walk: 0,
-                origin: 0,
-                matched: false,
-                region: Region::new(),
-            });
-            if !current(filed) {
+            let filed = &mut entries.slots[slot];
+            let region = &mut entries.regions[slot];
+            if !filed.answers(walk, start) {
                 filed.matched = self.search_or_skip(
                     regex,
                     (haystack, start, search_end),
-                    Some(&mut filed.region),
+                    Some(region),
                     allow_empty,
                     skipped,
                 )?;
+                if filed.matched {
+                    (filed.start, filed.end) = region.pos(0).unwrap();
+                }
                 filed.walk = walk;
                 filed.origin = start;
             }
-            filed.matched.then_some(&filed.region)
+            if !filed.matched {
+                return Ok(None);
+            }
+            (filed.start, filed.end, &*region)
         } else {
             let matched = self.search_or_skip(
                 regex,
@@ -2189,12 +2221,12 @@ impl ParseState {
                 allow_empty,
                 &mut search_cache.skipped,
             )?;
-            matched.then_some(&*regions)
+            if !matched {
+                return Ok(None);
+            }
+            let (match_start, match_end) = regions.pos(0).unwrap();
+            (match_start, match_end, &*regions)
         };
-        let Some(region) = found else {
-            return Ok(None);
-        };
-        let (match_start, match_end) = region.pos(0).unwrap();
         // Asked on every answer, cached or not: whether a match does anything
         // depends on the state it is found in, and that moves under the cache.
         let does_something = match match_pat.operation {
@@ -2215,7 +2247,7 @@ impl ParseState {
             MatchOperation::Fail(ref name) => match_start != match_end || self.can_rewind_to(name),
             _ => true,
         };
-        Ok(does_something.then_some(region))
+        Ok(does_something.then_some((match_start, match_end, region)))
     }
 
     /// Returns true if the stack was changed.
