@@ -1,15 +1,3 @@
-// Suppression of a false positive clippy lint. Upstream issue:
-//
-//   mutable_key_type false positive for raw pointers
-//   https://github.com/rust-lang/rust-clippy/issues/6745
-//
-// We use `*const MatchPattern` as key in our `SearchCache` hash map.
-// Clippy thinks this is a problem since `MatchPattern` has interior mutability
-// via `MatchPattern::regex::regex` which is an `AtomicLazyCell`.
-// But raw pointers are hashed via the pointer itself, not what is pointed to.
-// See https://github.com/rust-lang/rust/blob/1.54.0/library/core/src/hash/mod.rs#L717-L725
-#![allow(clippy::mutable_key_type)]
-
 use super::regex::{Regex, Region};
 use super::scope::*;
 use super::syntax_definition::*;
@@ -642,7 +630,9 @@ struct SearchCache {
     walk: u64,
 }
 
-type Filing = HashMap<*const MatchPattern, Filed, BuildHasherDefault<PtrHasher>>;
+/// Keyed by each pattern's address: a pointer would make the state neither
+/// `Send` nor `Sync` (#297), and the address is all the key ever used of it.
+type Filing = HashMap<usize, Filed, BuildHasherDefault<PtrHasher>>;
 
 /// One pattern's answer in a [`SearchCache`]: searched from `origin`, and the
 /// match in `region` when `matched`. Filed by the walk numbered `walk`; under
@@ -2070,7 +2060,7 @@ impl ParseState {
         regions: &'c mut Region,
     ) -> Result<Option<&'c Region>, Box<ParsingError>> {
         // println!("{} - {:?} - {:?}", match_pat.regex_str, match_pat.has_captures, cur_level.captures.is_some());
-        let match_ptr = match_pat as *const MatchPattern;
+        let pattern_key = std::ptr::from_ref(match_pat).addr();
 
         // The cache is about *this* line, and a truncated
         // search is about a shorter one — see the haystack below. A `None`
@@ -2132,7 +2122,7 @@ impl ParseState {
             // a rewind: searched again from here, into its own region.
             let filed = search_cache
                 .entries
-                .entry(match_ptr)
+                .entry(pattern_key)
                 .or_insert_with(|| Filed {
                     walk: 0,
                     origin: 0,
@@ -6382,6 +6372,16 @@ contexts:
 
         let mut state = ParseState::new(&syntax_set.syntaxes()[0]);
         ops(&mut state, line, &syntax_set)
+    }
+
+    /// A parse can be handed to another thread and its state kept there, on
+    /// every engine (#297).
+    #[test]
+    fn a_parse_state_is_send_and_sync() {
+        fn send_and_sync<T: Send + Sync>() {}
+        send_and_sync::<ParseState>();
+        send_and_sync::<ParseLineOutput>();
+        send_and_sync::<crate::highlighting::HighlightState>();
     }
 
     /// Asked of Sublime Text with this definition: a group is coloured where

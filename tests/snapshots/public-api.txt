@@ -53,8 +53,8 @@ pub syntect::easy::HighlightFile::reader: std::io::buffered::bufreader::BufReade
 impl<'a> syntect::easy::HighlightFile<'a>
 pub fn syntect::easy::HighlightFile<'a>::new<P: core::convert::AsRef<std::path::Path>>(path_obj: P, ss: &syntect::parsing::SyntaxSet, theme: &'a syntect::highlighting::Theme) -> std::io::error::Result<syntect::easy::HighlightFile<'a>>
 impl<'a> core::marker::Freeze for syntect::easy::HighlightFile<'a>
-impl<'a> !core::marker::Send for syntect::easy::HighlightFile<'a>
-impl<'a> !core::marker::Sync for syntect::easy::HighlightFile<'a>
+impl<'a> core::marker::Send for syntect::easy::HighlightFile<'a>
+impl<'a> core::marker::Sync for syntect::easy::HighlightFile<'a>
 impl<'a> core::marker::Unpin for syntect::easy::HighlightFile<'a>
 impl<'a> core::panic::unwind_safe::RefUnwindSafe for syntect::easy::HighlightFile<'a>
 impl<'a> core::panic::unwind_safe::UnwindSafe for syntect::easy::HighlightFile<'a>
@@ -68,8 +68,8 @@ pub fn syntect::easy::HighlightLines<'a>::highlight_line_final(&mut self, line: 
 pub fn syntect::easy::HighlightLines<'a>::new(syntax: &syntect::parsing::SyntaxReference, theme: &'a syntect::highlighting::Theme) -> syntect::easy::HighlightLines<'a>
 pub fn syntect::easy::HighlightLines<'a>::state(self) -> (syntect::highlighting::HighlightState, syntect::parsing::ParseState)
 impl<'a> core::marker::Freeze for syntect::easy::HighlightLines<'a>
-impl<'a> !core::marker::Send for syntect::easy::HighlightLines<'a>
-impl<'a> !core::marker::Sync for syntect::easy::HighlightLines<'a>
+impl<'a> core::marker::Send for syntect::easy::HighlightLines<'a>
+impl<'a> core::marker::Sync for syntect::easy::HighlightLines<'a>
 impl<'a> core::marker::Unpin for syntect::easy::HighlightLines<'a>
 impl<'a> core::panic::unwind_safe::RefUnwindSafe for syntect::easy::HighlightLines<'a>
 impl<'a> core::panic::unwind_safe::UnwindSafe for syntect::easy::HighlightLines<'a>
@@ -658,8 +658,8 @@ pub fn syntect::html::ClassedHTMLGenerator<'a>::new_with_class_style(syntax_refe
 pub fn syntect::html::ClassedHTMLGenerator<'a>::parse_html_for_line(&mut self, line: &str)
 pub fn syntect::html::ClassedHTMLGenerator<'a>::parse_html_for_line_which_includes_newline(&mut self, line: &str) -> core::result::Result<(), syntect::Error>
 impl<'a> core::marker::Freeze for syntect::html::ClassedHTMLGenerator<'a>
-impl<'a> !core::marker::Send for syntect::html::ClassedHTMLGenerator<'a>
-impl<'a> !core::marker::Sync for syntect::html::ClassedHTMLGenerator<'a>
+impl<'a> core::marker::Send for syntect::html::ClassedHTMLGenerator<'a>
+impl<'a> core::marker::Sync for syntect::html::ClassedHTMLGenerator<'a>
 impl<'a> core::marker::Unpin for syntect::html::ClassedHTMLGenerator<'a>
 impl<'a> core::panic::unwind_safe::RefUnwindSafe for syntect::html::ClassedHTMLGenerator<'a>
 impl<'a> core::panic::unwind_safe::UnwindSafe for syntect::html::ClassedHTMLGenerator<'a>
@@ -1106,8 +1106,8 @@ impl core::fmt::Debug for syntect::parsing::ParseState
 pub fn syntect::parsing::ParseState::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::StructuralPartialEq for syntect::parsing::ParseState
 impl core::marker::Freeze for syntect::parsing::ParseState
-impl !core::marker::Send for syntect::parsing::ParseState
-impl !core::marker::Sync for syntect::parsing::ParseState
+impl core::marker::Send for syntect::parsing::ParseState
+impl core::marker::Sync for syntect::parsing::ParseState
 impl core::marker::Unpin for syntect::parsing::ParseState
 impl core::panic::unwind_safe::RefUnwindSafe for syntect::parsing::ParseState
 impl core::panic::unwind_safe::UnwindSafe for syntect::parsing::ParseState
@@ -1153,8 +1153,8 @@ impl core::fmt::Debug for syntect::parsing::Region
 pub fn syntect::parsing::Region::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::StructuralPartialEq for syntect::parsing::Region
 impl core::marker::Freeze for syntect::parsing::Region
-impl !core::marker::Send for syntect::parsing::Region
-impl !core::marker::Sync for syntect::parsing::Region
+impl core::marker::Send for syntect::parsing::Region
+impl core::marker::Sync for syntect::parsing::Region
 impl core::marker::Unpin for syntect::parsing::Region
 impl core::panic::unwind_safe::RefUnwindSafe for syntect::parsing::Region
 impl core::panic::unwind_safe::UnwindSafe for syntect::parsing::Region
