@@ -1353,6 +1353,7 @@ pub fn syntect::parsing::SyntaxSetBuilder::add_from_folder<P: core::convert::AsR
 pub fn syntect::parsing::SyntaxSetBuilder::add_plain_text_syntax(&mut self)
 pub fn syntect::parsing::SyntaxSetBuilder::build(self) -> syntect::parsing::SyntaxSet
 pub fn syntect::parsing::SyntaxSetBuilder::new() -> syntect::parsing::SyntaxSetBuilder
+pub fn syntect::parsing::SyntaxSetBuilder::remove(&mut self, name: &str)
 pub fn syntect::parsing::SyntaxSetBuilder::syntaxes(&self) -> &[syntect::parsing::syntax_definition::SyntaxDefinition]
 pub fn syntect::parsing::SyntaxSetBuilder::warnings(&self) -> &[alloc::string::String]
 impl core::clone::Clone for syntect::parsing::SyntaxSetBuilder
