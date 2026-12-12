@@ -4,7 +4,6 @@
 [![Documentation](https://docs.rs/syntect/badge.svg)](https://docs.rs/syntect)
 [![Crates.io](https://img.shields.io/crates/l/syntect.svg?maxAge=2591000)]()
 [![Build Status](https://github.com/trishume/syntect/actions/workflows/CI.yml/badge.svg)](https://github.com/trishume/syntect/actions)
-[![codecov](https://codecov.io/gh/trishume/syntect/branch/master/graph/badge.svg)](https://codecov.io/gh/trishume/syntect)
 
 `syntect` is a syntax highlighting library for Rust that uses [Sublime Text syntax definitions](http://www.sublimetext.com/docs/3/syntax.html#include-syntax).
 It aims to be a good solution for any Rust project that needs syntax highlighting, including deep integration with text editors written in Rust.
@@ -285,3 +284,4 @@ They deserve lots of credit for where `syntect` is today. For example @robinst i
 
 Thanks to [Textmate 2](https://github.com/textmate/textmate) and @defuz's [sublimate](https://github.com/defuz/sublimate) for the existing open source code I used as inspiration and in the case of sublimate's `tmTheme` loader, copy-pasted.
 All code (including defuz's sublimate code) is released under the MIT license.
+The syntaxes and themes the default features bundle come from other projects, under their own licences: [ASSETS.md](ASSETS.md) lists each, with its source and licence.

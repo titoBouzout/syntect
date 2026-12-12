@@ -18,13 +18,13 @@ fn loading_benchmark(c: &mut Criterion) {
     c.bench_function("add_from_folder", |b| {
         b.iter(|| {
             let mut builder = SyntaxSetBuilder::new();
-            builder.add_from_folder("testdata/Packages", false).unwrap()
+            builder.add_from_folder("testdata/Packages").unwrap()
         });
     });
 
     c.bench_function("link_syntaxes", |b| {
         let mut builder = SyntaxSetBuilder::new();
-        builder.add_from_folder("testdata/Packages", false).unwrap();
+        builder.add_from_folder("testdata/Packages").unwrap();
         b.iter(|| {
             builder.clone().build();
         });

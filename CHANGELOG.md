@@ -7,7 +7,6 @@
 - `MatchPattern::with_prototype` is an `Option<Box<ContextReference>>`
 - `css_for_theme_with_class_style` returns a `String`: it was made fallible in [#432] and has no way to fail ([#468])
 - `SyntaxReference::variables()` reads a syntax's variables from its packed contexts, in place of the field [#540] removes
-- `SyntaxDefinition` struct: new `lines_include_newline` field, the newline mode it was loaded for, which `extends` makes a child's patterns again for
 - `ParsingError` enum: new `RegexCompile` variant, for a pattern the engine cannot compile reached by a search (as [#564] asked)
 - `MatchIter` yields `Result<(&Context, usize), ParsingError>`: a context that cannot be unpacked ends the walk with its error
 - The dump format changed: a syntax packs its patterns as written ([#541]), each context's length, and its packed contexts' length ahead of their compressed bytes, so a dump written by an earlier version does not load
@@ -32,7 +31,7 @@
 - A `clear_scopes` of 0 or below, `false` or a string is `ParseSyntaxError::BadClearScopes`, as Sublime Text refuses it; a fraction is cut to its whole part
 - `ThemeSettings` gains the 22 global settings Sublime Text documents that it did not read, among them `gutter_foreground_highlight` ([#515]); `CornerStyle` and two `ParseThemeError` variants are new
 - The dump format changed again: a syntax's links to other syntaxes, and a theme's settings
-- `SyntaxSet::load_defaults_nonewlines` is deprecated, and so is loading with `lines_include_newline: false`: give each line with its `\n` ([#394])
+- Lines are parsed with their `\n`, as Sublime Text parses them: `SyntaxSet::load_defaults_nonewlines`, its dump, `ClassedHTMLGenerator::parse_html_for_line` and the rewriting of patterns for lines without one are removed, and `SyntaxDefinition::load_from_str` and `SyntaxSetBuilder::add_from_folder` lose their `lines_include_newline` argument ([#394]). `SyntaxSet::load_from_folder` loads for lines with their `\n`, where it loaded for lines without
 
 ### Improvements
 
@@ -86,11 +85,12 @@
 - A selector is read from the left as Sublime Text reads it: reading stops at the first thing that is not an operator where one is expected, and a group cut short matches nothing — `(a) b` is `(a)`, and `(a` matches no stack
 - A pattern that spells surrogate code points, which no text holds, loads with fancy-regex too: an item made only of them becomes `\p{Cs}`, and a range reaching into them stops at their edge ([#607])
 - A hidden syntax is loaded without compiling its patterns alone, as a child of `extends` is: a base naming variables only the syntax extending it defines loads, its child colours, and it is not warned about ([#607])
-- Add `SyntaxSet::from_uncompressed_static`, which reads a dump in static memory without copying its packed contexts; `load_defaults_newlines` and `load_defaults_nonewlines` use it
+- Add `SyntaxSet::from_uncompressed_static`, which reads a dump in static memory without copying its packed contexts; `load_defaults_newlines` uses it
 - Dumps are compressed and read with flate2's `zlib-rs` backend instead of `miniz_oxide`: a syntax opens about a third faster and the bundled dumps are 2% smaller
 - `ParseState`, and the highlighters holding one, are `Send` and `Sync` on every engine ([#297])
 - Add `SyntaxSetBuilder::remove`, which reaches the syntaxes of a set taken back by `into_builder` and keeps `path_syntaxes` right ([#321], [#322])
 - Building the parser with no regex engine fails with an error naming the engines ([#291], [#710])
+- Add `ignore_bad_patterns` on `ParseState`, `HighlightLines` and `ClassedHTMLGenerator`: a pattern the regex engine cannot compile matches nothing, and the line's `warnings` name it, instead of the line failing ([#564])
 
 ### Dependencies
 

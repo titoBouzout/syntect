@@ -47,11 +47,6 @@ fn main() {
         "no-default-syntaxes",
         "Doesn't load default syntaxes, intended for use with --extra-syntaxes.",
     );
-    opts.optflag(
-        "n",
-        "no-newlines",
-        "Uses the no newlines versions of syntaxes and dumps.",
-    );
     opts.optflag("c", "cache-theme", "Cache the parsed theme file.");
 
     let matches = match opts.parse(&args[1..]) {
@@ -61,20 +56,15 @@ fn main() {
         }
     };
 
-    let no_newlines = matches.opt_present("no-newlines");
     let mut ss = if matches.opt_present("no-default-syntaxes") {
         SyntaxSet::new()
-    } else if no_newlines {
-        // `-n` exists to run the deprecated mode.
-        #[allow(deprecated)]
-        SyntaxSet::load_defaults_nonewlines()
     } else {
         SyntaxSet::load_defaults_newlines()
     };
 
     if let Some(folder) = matches.opt_str("extra-syntaxes") {
         let mut builder = ss.into_builder();
-        builder.add_from_folder(folder, !no_newlines).unwrap();
+        builder.add_from_folder(folder).unwrap();
         ss = builder.build();
     }
 
@@ -125,16 +115,10 @@ fn main() {
                 for final_line in lines {
                     let regions: Vec<(Style, &str)> = final_line.regions();
                     print!("{}", as_24_bit_terminal_escaped(&regions[..], true));
-                    if no_newlines {
-                        println!();
-                    }
                 }
             };
             let mut line = String::new();
             while highlighter.reader.read_line(&mut line).unwrap() > 0 {
-                if no_newlines && line.ends_with('\n') {
-                    let _ = line.pop();
-                }
                 print_final(
                     highlighter
                         .highlight_lines

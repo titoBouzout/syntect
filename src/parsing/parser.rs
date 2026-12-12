@@ -132,7 +132,6 @@ contexts:
       scope: fallback.content
       pop: true
 "#,
-        true,
         None,
     )
     .expect("#[cfg(test)]");
@@ -172,6 +171,8 @@ const ZERO_WIDTH_ESCAPE_FIRE_LIMIT: u32 = 100;
 #[derive(Debug, Clone, Eq, PartialEq)]
 pub struct ParseState {
     stack: Vec<StateLevel>,
+    /// See [`ParseState::ignore_bad_patterns`].
+    ignore_bad_patterns: bool,
     /// Set when the syntax's lazy context bytes did not deserialize.
     /// `parse_line` returns that error instead of panicking on first use.
     lazy_contexts_error: Option<String>,
@@ -580,6 +581,9 @@ struct SearchCache {
     entries: Filing,
     /// The walk this cache serves. See [`Filed`].
     walk: u64,
+    /// Patterns the engine could not compile that the walk skipped, as the
+    /// warnings they become. See [`ParseState::ignore_bad_patterns`].
+    skipped: Vec<String>,
 }
 
 /// Keyed by each pattern's address: a pointer would make the state neither
@@ -620,6 +624,7 @@ impl Scratch {
         SearchCache {
             entries,
             walk: self.walks,
+            skipped: Vec::new(),
         }
     }
 
@@ -1093,11 +1098,22 @@ impl ParseState {
             replay_pending: None,
             flushed_ops: Vec::new(),
             warnings: Vec::new(),
+            ignore_bad_patterns: false,
             escape_stack: Vec::new(),
             call_depth: 0,
             paused: None,
             scratch: Scratch::default(),
         }
+    }
+
+    /// What a search does with a pattern the regex engine cannot compile, such
+    /// as one a definition made in code wrote, or one a dump carried from a
+    /// build with the other engine. By default the line fails with
+    /// [`ParsingError::RegexCompile`]; set to `true`, the pattern matches
+    /// nothing, the rest of the line is parsed as if the rule were not there,
+    /// and [`ParseLineOutput::warnings`] names it once per line (#564).
+    pub fn ignore_bad_patterns(&mut self, ignore: bool) {
+        self.ignore_bad_patterns = ignore;
     }
 
     /// Parses a single line of the file. Because of the way regex engines work you unfortunately
@@ -1119,6 +1135,10 @@ impl ParseState {
     /// [`ScopeStack::apply`]: struct.ScopeStack.html#method.apply
     /// [`SyntaxSet`]: struct.SyntaxSet.html
     /// [`ParseState`]: struct.ParseState.html
+    ///
+    /// # Errors
+    ///
+    /// `ParsingError::RegexCompile` when a search reaches a pattern the engine cannot compile, `ParsingError::CorruptLazyContexts` when a context's packed bytes do not unpack, and `MissingMainContext`, `MissingContext`, `BadMatchIndex` or `UnresolvedContextReference` when `syntax_set` does not hold what the state refers to, such as when it is not the set the state's syntax came from.
     pub fn parse_line(
         &mut self,
         line: &str,
@@ -1147,6 +1167,10 @@ impl ParseState {
     ///
     /// After an error the state is not meaningful to continue from. Keep a clone from
     /// before the call if you need to resume.
+    ///
+    /// # Errors
+    ///
+    /// The errors of [`parse_line`](Self::parse_line), and `ParsingError::TokenLimitExceeded` once the line needs more than `limit` tokens.
     pub fn parse_line_with_limit(
         &mut self,
         line: &str,
@@ -1172,6 +1196,10 @@ impl ParseState {
     ///
     /// After an error the state is not meaningful to continue from. Keep a clone from
     /// before the call if you need to resume.
+    ///
+    /// # Errors
+    ///
+    /// The errors of [`parse_line`](Self::parse_line), and `ParsingError::TimeLimitExceeded` once the line has taken longer than `timeout`.
     pub fn parse_line_with_timeout(
         &mut self,
         line: &str,
@@ -1195,6 +1223,10 @@ impl ParseState {
     ///
     /// Until that line is finished this state is in the middle of it: give it
     /// that line and no other.
+    ///
+    /// # Errors
+    ///
+    /// The errors of [`parse_line`](Self::parse_line).
     pub fn parse_line_pausable(
         &mut self,
         line: &str,
@@ -1317,6 +1349,7 @@ impl ParseState {
             flushed_ops,
             warnings,
             lazy_contexts_error,
+            ignore_bad_patterns,
             // Checked to be empty below.
             branch_points: _,
             paused: _,
@@ -1332,6 +1365,7 @@ impl ParseState {
             && self.paused.is_none()
             && other.paused.is_none()
             && *stack == other.stack
+            && *ignore_bad_patterns == other.ignore_bad_patterns
             && *first_line == other.first_line
             && *proto_starts == other.proto_starts
             && *pending_lines == other.pending_lines
@@ -1474,11 +1508,13 @@ impl ParseState {
         // were promised is taken now. See `Prefix`.
         self.take_prefixes(&walk.res, None);
         self.call_depth -= 1;
+        self.warnings.append(&mut walk.search_cache.skipped);
         self.scratch.give_back(std::mem::replace(
             &mut walk.search_cache,
             SearchCache {
                 entries: HashMap::default(),
                 walk: 0,
+                skipped: Vec::new(),
             },
         ));
         parsed?;
@@ -1852,9 +1888,14 @@ impl ParseState {
                 .is_some_and(|cached| cached.answers(&entry.regex, start))
             {
                 let mut esc_regions = Region::new();
-                let matched = entry
-                    .regex
-                    .try_search(line, start, line.len(), Some(&mut esc_regions), true)
+                let matched = self
+                    .search_or_skip(
+                        &entry.regex,
+                        (line, start, line.len()),
+                        Some(&mut esc_regions),
+                        true,
+                        &mut search_cache.skipped,
+                    )
                     .map_err(|error| *error)?;
                 *slot = Some(EscapeSearch {
                     regex_str: entry.regex.regex_str().to_owned(),
@@ -2004,6 +2045,29 @@ impl ParseState {
         Ok(best_match)
     }
 
+    /// A search, where a pattern the engine cannot compile is either the
+    /// line's error or, with [`ignore_bad_patterns`](Self::ignore_bad_patterns),
+    /// a pattern that matches nothing, named once in `skipped`.
+    fn search_or_skip(
+        &self,
+        regex: &Regex,
+        (text, begin, end): (&str, usize, usize),
+        region: Option<&mut Region>,
+        allow_empty: bool,
+        skipped: &mut Vec<String>,
+    ) -> Result<bool, Box<ParsingError>> {
+        match regex.try_search(text, begin, end, region, allow_empty) {
+            Err(error) if self.ignore_bad_patterns => {
+                let warning = format!("skipped a pattern that does not compile: {error}");
+                if !skipped.contains(&warning) {
+                    skipped.push(warning);
+                }
+                Ok(false)
+            }
+            searched => searched,
+        }
+    }
+
     /// The match is lent, not copied — out of the cache or out
     /// of `regions` — because only the one that turns out to be the best of
     /// the candidates is ever kept, and most lookups are cache hits. The error
@@ -2080,8 +2144,10 @@ impl ParseState {
         let found = if can_cache && !cut {
             // A stale entry, or one passed or searched from past `start` before
             // a rewind: searched again from here, into its own region.
-            let filed = search_cache
-                .entries
+            let SearchCache {
+                entries, skipped, ..
+            } = search_cache;
+            let filed = entries
                 .entry(pattern_key)
                 .or_insert_with(|| Filed {
                     walk: 0,
@@ -2090,20 +2156,25 @@ impl ParseState {
                     region: Region::new(),
                 });
             if !current(filed) {
-                filed.matched = regex.try_search(
-                    haystack,
-                    start,
-                    search_end,
+                filed.matched = self.search_or_skip(
+                    regex,
+                    (haystack, start, search_end),
                     Some(&mut filed.region),
                     allow_empty,
+                    skipped,
                 )?;
                 filed.walk = walk;
                 filed.origin = start;
             }
             filed.matched.then_some(&filed.region)
         } else {
-            let matched =
-                regex.try_search(haystack, start, search_end, Some(regions), allow_empty)?;
+            let matched = self.search_or_skip(
+                regex,
+                (haystack, start, search_end),
+                Some(regions),
+                allow_empty,
+                &mut search_cache.skipped,
+            )?;
             matched.then_some(&*regions)
         };
         let Some(region) = found else {
@@ -4010,7 +4081,7 @@ mod tests {
         };
 
         assert_eq!(
-            ops(&mut state, "#ifdef FOO", ss),
+            ops(&mut state, "#ifdef FOO\n", ss),
             vec![
                 (0, Push(Scope::new("source.c").unwrap())),
                 (0, Push(Scope::new("meta.preprocessor.c").unwrap())),
@@ -4019,11 +4090,11 @@ mod tests {
                     Push(Scope::new("keyword.control.directive.conditional.if.c").unwrap())
                 ),
                 (6, Pop(1)),
-                (10, Pop(1)),
+                (11, Pop(1)),
             ]
         );
         assert_eq!(
-            ops(&mut state, "{", ss),
+            ops(&mut state, "{\n", ss),
             vec![
                 (0, Push(Scope::new("meta.block.c").unwrap())),
                 (
@@ -4034,7 +4105,7 @@ mod tests {
             ]
         );
         assert_eq!(
-            ops(&mut state, "#else", ss),
+            ops(&mut state, "#else\n", ss),
             vec![
                 (0, Push(Scope::new("meta.preprocessor.c").unwrap())),
                 (
@@ -4042,11 +4113,11 @@ mod tests {
                     Push(Scope::new("keyword.control.directive.conditional.elseif.c").unwrap())
                 ),
                 (5, Pop(1)),
-                (5, Pop(1)),
+                (6, Pop(1)),
             ]
         );
         assert_eq!(
-            ops(&mut state, "{", ss),
+            ops(&mut state, "{\n", ss),
             vec![
                 (0, Push(Scope::new("meta.block.c").unwrap())),
                 (
@@ -4057,7 +4128,7 @@ mod tests {
             ]
         );
         assert_eq!(
-            ops(&mut state, "#endif", ss),
+            ops(&mut state, "#endif\n", ss),
             vec![
                 (0, Pop(1)),
                 (0, Push(Scope::new("meta.block.c").unwrap())),
@@ -4072,14 +4143,14 @@ mod tests {
             ]
         );
         assert_eq!(
-            ops(&mut state, "    foo;", ss),
+            ops(&mut state, "    foo;\n", ss),
             vec![
                 (7, Push(Scope::new("punctuation.terminator.c").unwrap())),
                 (8, Pop(1)),
             ]
         );
         assert_eq!(
-            ops(&mut state, "}", ss),
+            ops(&mut state, "}\n", ss),
             vec![
                 (
                     0,
@@ -4265,7 +4336,6 @@ contexts:
     fn can_parse_issue120() {
         let syntax = SyntaxDefinition::load_from_str(
             include_str!("../../testdata/embed_escape_test.sublime-syntax"),
-            false,
             None,
         )
         .unwrap();
@@ -4778,7 +4848,7 @@ contexts:
     - match: ''
 "#;
 
-        let syntax = SyntaxDefinition::load_from_str(syntax, true, None).unwrap();
+        let syntax = SyntaxDefinition::load_from_str(syntax, None).unwrap();
         expect_scope_stacks_with_syntax("/** * */", &["<comment.block.documentation.javadoc>, <punctuation.definition.comment.begin.javadoc>", "<comment.block.documentation.javadoc>, <text.html.javadoc>, <punctuation.definition.comment.javadoc>", "<comment.block.documentation.javadoc>, <punctuation.definition.comment.end.javadoc>"], syntax);
     }
 
@@ -4867,7 +4937,7 @@ contexts:
             &[
                 "<a>", "<1>", "<b>", "<2>", "<c>", "<3>", "<d>", "<4>", "<e>", "<5>",
             ],
-            SyntaxDefinition::load_from_str(syntax, true, None).unwrap(),
+            SyntaxDefinition::load_from_str(syntax, None).unwrap(),
         );
         expect_scope_stacks_with_syntax(
             "5cfcecbedcdea",
@@ -4881,7 +4951,7 @@ contexts:
                 "<cwithout>",
                 "<a>",
             ],
-            SyntaxDefinition::load_from_str(syntax, true, None).unwrap(),
+            SyntaxDefinition::load_from_str(syntax, None).unwrap(),
         );
     }
 
@@ -4902,7 +4972,7 @@ contexts:
             1: keyword
 "#;
 
-        let syntax = SyntaxDefinition::load_from_str(syntax, true, None).unwrap();
+        let syntax = SyntaxDefinition::load_from_str(syntax, None).unwrap();
         expect_scope_stacks_with_syntax(
             "testfoo",
             &["<test>", /*"<ignored>",*/ "<f>", "<keyword>"],
@@ -4935,7 +5005,7 @@ contexts:
           scope: '1'
 "#;
 
-        let syntax = SyntaxDefinition::load_from_str(syntax_yamlstr, true, None).unwrap();
+        let syntax = SyntaxDefinition::load_from_str(syntax_yamlstr, None).unwrap();
         expect_scope_stacks_with_syntax("abc12", &["<1>", "<2>"], syntax);
     }
 
@@ -4982,7 +5052,7 @@ contexts:
       pop: true
 "#;
 
-        let syntax = SyntaxDefinition::load_from_str(syntax_yamlstr, true, None).unwrap();
+        let syntax = SyntaxDefinition::load_from_str(syntax_yamlstr, None).unwrap();
         expect_scope_stacks_with_syntax("ab12", &["<1>", "<2>"], syntax.clone());
         expect_scope_stacks_with_syntax("abc12", &["<1>", "<digit2>"], syntax.clone());
         expect_scope_stacks_with_syntax("abcd12", &["<1>", "<digit2>"], syntax.clone());
@@ -5015,7 +5085,7 @@ contexts:
           pop: true
 "#;
 
-        let syntax = SyntaxDefinition::load_from_str(syntax_yamlstr, true, None).unwrap();
+        let syntax = SyntaxDefinition::load_from_str(syntax_yamlstr, None).unwrap();
         expect_scope_stacks_with_syntax("aa", &["<a>", "<1>"], syntax.clone());
         expect_scope_stacks_with_syntax("abcdb", &["<a>", "<b>", "<c>", "<d>", "<1>"], syntax);
     }
@@ -5049,7 +5119,7 @@ contexts:
           pop: true
 "#;
 
-        let syntax = SyntaxDefinition::load_from_str(syntax_yamlstr, true, None).unwrap();
+        let syntax = SyntaxDefinition::load_from_str(syntax_yamlstr, None).unwrap();
         expect_scope_stacks_with_syntax("a--", &["<a>", "<2>"], syntax.clone());
         // it seems that when ST encounters a non existing pop backreference, it just pops back to the with_prototype's original parent context - i.e. cdb is unscoped
         // TODO: it would be useful to have syntest functionality available here for easier testing and clarity
@@ -5108,7 +5178,7 @@ contexts:
       scope: other
 "#;
 
-        let syntax_newlines = SyntaxDefinition::load_from_str(syntax, true, None).unwrap();
+        let syntax_newlines = SyntaxDefinition::load_from_str(syntax, None).unwrap();
         let syntax_set = link(syntax_newlines);
 
         let mut state = ParseState::new(&syntax_set.syntaxes()[0]);
@@ -5149,7 +5219,7 @@ contexts:
       scope: comment.line.double-slash
 "#;
 
-        let syntax_newlines = SyntaxDefinition::load_from_str(syntax, true, None).unwrap();
+        let syntax_newlines = SyntaxDefinition::load_from_str(syntax, None).unwrap();
         let syntax_set = link(syntax_newlines);
 
         let mut state = ParseState::new(&syntax_set.syntaxes()[0]);
@@ -5208,7 +5278,6 @@ contexts:
                       scope: b
                       pop: true
                 "#,
-            true,
             None,
         )
         .unwrap();
@@ -5236,7 +5305,6 @@ contexts:
                       scope: b
                       pop: true
                 "#,
-            true,
             None,
         )
         .unwrap();
@@ -5267,7 +5335,6 @@ contexts:
                     - match: c
                       scope: c
                 "#,
-            true,
             None,
         )
         .unwrap();
@@ -5358,7 +5425,7 @@ contexts:
         )
         .unwrap();
         let mut builder = SyntaxSetBuilder::new();
-        builder.add_from_folder(&dir, true).unwrap();
+        builder.add_from_folder(&dir).unwrap();
         let ss = builder.build();
         let syntax = ss
             .find_syntax_by_scope(Scope::new("source.child").unwrap())
@@ -5595,7 +5662,6 @@ contexts:
                     - match: (?=\S)
                       fail: brace
                 "#,
-            true,
             None,
         )
         .unwrap();
@@ -5684,7 +5750,7 @@ contexts:
     - match: '\w+'
       scope: beta.word.cle
 "#;
-        let syntax = SyntaxDefinition::load_from_str(syntax_str, true, None).unwrap();
+        let syntax = SyntaxDefinition::load_from_str(syntax_str, None).unwrap();
         let ss = link(syntax);
         let mut state = ParseState::new(&ss.syntaxes()[0]);
 
@@ -5827,7 +5893,6 @@ contexts:
                       scope: close
                       pop: 2
                 "#,
-            true,
             None,
         )
         .unwrap();
@@ -5928,7 +5993,6 @@ contexts:
                     - match: $
                       pop: 1
                 "#,
-            true,
             None,
         )
         .unwrap();
@@ -5957,14 +6021,9 @@ contexts:
     }
 
     fn expect_scope_stacks(line_without_newline: &str, expect: &[&str], syntax: &str) {
-        println!("Parsing with newlines");
         let line_with_newline = format!("{}\n", line_without_newline);
-        let syntax_newlines = SyntaxDefinition::load_from_str(syntax, true, None).unwrap();
-        expect_scope_stacks_with_syntax(&line_with_newline, expect, syntax_newlines);
-
-        println!("Parsing without newlines");
-        let syntax_nonewlines = SyntaxDefinition::load_from_str(syntax, false, None).unwrap();
-        expect_scope_stacks_with_syntax(line_without_newline, expect, syntax_nonewlines);
+        let syntax = SyntaxDefinition::load_from_str(syntax, None).unwrap();
+        expect_scope_stacks_with_syntax(&line_with_newline, expect, syntax);
     }
 
     fn expect_scope_stacks_with_syntax(line: &str, expect: &[&str], syntax: SyntaxDefinition) {
@@ -5992,7 +6051,7 @@ contexts:
     }
 
     fn parse(line: &str, syntax: &str) -> Vec<(usize, ScopeStackOp)> {
-        let syntax = SyntaxDefinition::load_from_str(syntax, true, None).unwrap();
+        let syntax = SyntaxDefinition::load_from_str(syntax, None).unwrap();
         let syntax_set = link(syntax);
 
         let mut state = ParseState::new(&syntax_set.syntaxes()[0]);
@@ -6036,7 +6095,6 @@ contexts:
     - match: 'XYZ'
       pop: true
 "#,
-            true,
             None,
         )
         .unwrap();
@@ -6090,7 +6148,6 @@ contexts:
         2: look.two
         3: three
 "#,
-            true,
             None,
         )
         .unwrap();
@@ -6188,7 +6245,7 @@ contexts:
     #[test]
     fn branch_first_alternative_succeeds() {
         // "let = foo;" should parse as a let-statement (first alternative)
-        let syntax = SyntaxDefinition::load_from_str(BRANCH_SYNTAX, true, None).unwrap();
+        let syntax = SyntaxDefinition::load_from_str(BRANCH_SYNTAX, None).unwrap();
         let ss = link(syntax);
         let mut state = ParseState::new(&ss.syntaxes()[0]);
         let ops = ops(&mut state, "let = foo;", &ss);
@@ -6216,7 +6273,7 @@ contexts:
     #[test]
     fn branch_fail_backtracks_to_second_alternative() {
         // "hello;" is not a let-statement, should fail and use generic-stmt
-        let syntax = SyntaxDefinition::load_from_str(BRANCH_SYNTAX, true, None).unwrap();
+        let syntax = SyntaxDefinition::load_from_str(BRANCH_SYNTAX, None).unwrap();
         let ss = link(syntax);
         let mut state = ParseState::new(&ss.syntaxes()[0]);
         let ops = ops(&mut state, "hello;", &ss);
@@ -6237,7 +6294,7 @@ contexts:
     #[test]
     fn branch_fail_after_partial_match() {
         // "let hello;" — starts like a let-stmt ('let' matches) but no '=' follows, so fail
-        let syntax = SyntaxDefinition::load_from_str(BRANCH_SYNTAX, true, None).unwrap();
+        let syntax = SyntaxDefinition::load_from_str(BRANCH_SYNTAX, None).unwrap();
         let ss = link(syntax);
         let mut state = ParseState::new(&ss.syntaxes()[0]);
         let raw_ops = ops(&mut state, "let hello;", &ss);
@@ -6297,7 +6354,7 @@ contexts:
     - match: '(?=\S)'
       fail: bp
 "#;
-        let syntax = SyntaxDefinition::load_from_str(syntax_str, true, None).unwrap();
+        let syntax = SyntaxDefinition::load_from_str(syntax_str, None).unwrap();
         let ss = link(syntax);
         let mut state = ParseState::new(&ss.syntaxes()[0]);
         // "xyz" matches neither AAA nor BBB
@@ -6331,7 +6388,7 @@ contexts:
       scope: variable.meta-test
       pop: true
 "#;
-        let syntax = SyntaxDefinition::load_from_str(syntax_str, true, None).unwrap();
+        let syntax = SyntaxDefinition::load_from_str(syntax_str, None).unwrap();
         let ss = link(syntax);
         let mut state = ParseState::new(&ss.syntaxes()[0]);
         let ops = ops(&mut state, "hello", &ss);
@@ -6378,7 +6435,7 @@ contexts:
     - match: ';'
       pop: true
 "#;
-        let syntax = SyntaxDefinition::load_from_str(syntax_str, true, None).unwrap();
+        let syntax = SyntaxDefinition::load_from_str(syntax_str, None).unwrap();
         let ss = link(syntax);
         let mut state = ParseState::new(&ss.syntaxes()[0]);
         // "abc#" — 'abc' matches fallback-word, '#' should trigger the prototype
@@ -6427,7 +6484,7 @@ contexts:
       scope: fallback.content
       pop: true
 "#;
-        let syntax = SyntaxDefinition::load_from_str(syntax_str, true, None).unwrap();
+        let syntax = SyntaxDefinition::load_from_str(syntax_str, None).unwrap();
         let ss = link(syntax);
         let mut state = ParseState::new(&ss.syntaxes()[0]);
 
@@ -6520,7 +6577,7 @@ contexts:
       scope: fallback.content.clp
     - match: '\s+'
 "#;
-        let syntax = SyntaxDefinition::load_from_str(syntax_str, true, None).unwrap();
+        let syntax = SyntaxDefinition::load_from_str(syntax_str, None).unwrap();
         let ss = link(syntax);
         let mut state = ParseState::new(&ss.syntaxes()[0]);
 
@@ -6589,7 +6646,7 @@ contexts:
       scope: fallback.content
       pop: true
 "#;
-        let syntax = SyntaxDefinition::load_from_str(syntax_str, true, None).unwrap();
+        let syntax = SyntaxDefinition::load_from_str(syntax_str, None).unwrap();
         let ss = link(syntax);
         let mut state = ParseState::new(&ss.syntaxes()[0]);
 
@@ -6648,7 +6705,7 @@ contexts:
       scope: fallback.content
       pop: true
 "#;
-        let syntax = SyntaxDefinition::load_from_str(syntax_str, true, None).unwrap();
+        let syntax = SyntaxDefinition::load_from_str(syntax_str, None).unwrap();
         let ss = link(syntax);
         let mut state = ParseState::new(&ss.syntaxes()[0]);
 
@@ -6715,7 +6772,7 @@ contexts:
       scope: fallback.content
       pop: true
 "#;
-        let syntax = SyntaxDefinition::load_from_str(syntax_str, true, None).unwrap();
+        let syntax = SyntaxDefinition::load_from_str(syntax_str, None).unwrap();
         let ss = link(syntax);
 
         // Scenario 1: fail at equal depth should succeed.
@@ -6760,7 +6817,7 @@ contexts:
       scope: fallback.content2
       pop: true
 "#;
-        let syntax2 = SyntaxDefinition::load_from_str(syntax_str2, true, None).unwrap();
+        let syntax2 = SyntaxDefinition::load_from_str(syntax_str2, None).unwrap();
         let ss2 = link(syntax2);
         let mut state2 = ParseState::new(&ss2.syntaxes()[0]);
         // GO pushes try-ctx2 (depth increases), OK pops back to main (depth decreases).
@@ -6816,7 +6873,7 @@ contexts:
       scope: outer.fallback
       pop: true
 "#;
-        let syntax = SyntaxDefinition::load_from_str(syntax_str, true, None).unwrap();
+        let syntax = SyntaxDefinition::load_from_str(syntax_str, None).unwrap();
         let ss = link(syntax);
         let mut state = ParseState::new(&ss.syntaxes()[0]);
 
@@ -6904,7 +6961,7 @@ contexts:
     - match: '.'
       scope: quasi.char
 "#;
-        let syntax = SyntaxDefinition::load_from_str(syntax_str, true, None).unwrap();
+        let syntax = SyntaxDefinition::load_from_str(syntax_str, None).unwrap();
         let ss = link(syntax);
         let mut state = ParseState::new(&ss.syntaxes()[0]);
 
@@ -6955,7 +7012,7 @@ contexts:
     - match: 'b'
       scope: keyword.b
 "#;
-        let syntax = SyntaxDefinition::load_from_str(syntax_str, true, None).unwrap();
+        let syntax = SyntaxDefinition::load_from_str(syntax_str, None).unwrap();
         let ss = link(syntax);
         let mut state = ParseState::new(&ss.syntaxes()[0]);
         let states = stack_states(ops(&mut state, "a;b\n", &ss));
@@ -6988,7 +7045,7 @@ contexts:
                 "name: Ver\nscope: source.ver\nversion: {}\ncontexts:\n{}",
                 version, body
             );
-            let syntax = SyntaxDefinition::load_from_str(&syntax_str, true, None).unwrap();
+            let syntax = SyntaxDefinition::load_from_str(&syntax_str, None).unwrap();
             let ss = link(syntax);
             let mut state = ParseState::new(&ss.syntaxes()[0]);
             let mut names = Vec::new();
@@ -7082,7 +7139,7 @@ contexts:
 "#,
                 version
             );
-            let syntax = SyntaxDefinition::load_from_str(&syntax_str, true, None).unwrap();
+            let syntax = SyntaxDefinition::load_from_str(&syntax_str, None).unwrap();
             let ss = link(syntax);
             let mut state = ParseState::new(&ss.syntaxes()[0]);
             let line_ops = ops(&mut state, line, &ss);
@@ -7157,7 +7214,7 @@ contexts:
 "#,
                 version
             );
-            let syntax = SyntaxDefinition::load_from_str(&syntax_str, true, None).unwrap();
+            let syntax = SyntaxDefinition::load_from_str(&syntax_str, None).unwrap();
             let ss = link(syntax);
             let mut state = ParseState::new(&ss.syntaxes()[0]);
             let line_ops = ops(&mut state, line, &ss);
@@ -7238,7 +7295,7 @@ contexts:
     - match: 'a'
       scope: k.a
 "#;
-        let syntax = SyntaxDefinition::load_from_str(syntax_str, true, None).unwrap();
+        let syntax = SyntaxDefinition::load_from_str(syntax_str, None).unwrap();
         let ss = link(syntax);
         let mut state = ParseState::new(&ss.syntaxes()[0]);
         let line_ops = ops(&mut state, "p<a>t\n", &ss);
@@ -7311,7 +7368,7 @@ contexts:
     - match: '\S'
       scope: other.b
 "#;
-        let syntax = SyntaxDefinition::load_from_str(syntax_str, true, None).unwrap();
+        let syntax = SyntaxDefinition::load_from_str(syntax_str, None).unwrap();
         let ss = link(syntax);
         let mut state = ParseState::new(&ss.syntaxes()[0]);
         let mut corrected: Vec<(usize, Vec<usize>)> = Vec::new();
@@ -7340,7 +7397,7 @@ contexts:
     - match: '(?=;)'
       fail: nonexistent
 "#;
-        let syntax = SyntaxDefinition::load_from_str(syntax_str, true, None).unwrap();
+        let syntax = SyntaxDefinition::load_from_str(syntax_str, None).unwrap();
         let ss = link(syntax);
         let mut state = ParseState::new(&ss.syntaxes()[0]);
 
@@ -7380,7 +7437,7 @@ contexts:
       scope: fallback.content
       pop: true
 "#;
-        let syntax = SyntaxDefinition::load_from_str(syntax_str, true, None).unwrap();
+        let syntax = SyntaxDefinition::load_from_str(syntax_str, None).unwrap();
         let ss = link(syntax);
         let mut state = ParseState::new(&ss.syntaxes()[0]);
 
@@ -7463,7 +7520,7 @@ contexts:
       scope: fallback.content
       pop: true
 "#;
-        let syntax = SyntaxDefinition::load_from_str(syntax_str, true, None).unwrap();
+        let syntax = SyntaxDefinition::load_from_str(syntax_str, None).unwrap();
         let ss = link(syntax);
         let mut state = ParseState::new(&ss.syntaxes()[0]);
 
@@ -7547,7 +7604,7 @@ contexts:
     - match: '(?=\S)'
       fail: bp
 "#;
-        let syntax = SyntaxDefinition::load_from_str(syntax_str, true, None).unwrap();
+        let syntax = SyntaxDefinition::load_from_str(syntax_str, None).unwrap();
         let ss = link(syntax);
         let mut state = ParseState::new(&ss.syntaxes()[0]);
 
@@ -7595,7 +7652,7 @@ contexts:
       scope: fallback.content
       pop: true
 "#;
-        let syntax2 = SyntaxDefinition::load_from_str(syntax_str2, true, None).unwrap();
+        let syntax2 = SyntaxDefinition::load_from_str(syntax_str2, None).unwrap();
         let ss2 = link(syntax2);
         let mut state3 = ParseState::new(&ss2.syntaxes()[0]);
         assert!(!state3.is_speculative());
@@ -7644,7 +7701,7 @@ contexts:
     - match: '.*'
       pop: true
 "#;
-        let ss = link(SyntaxDefinition::load_from_str(syntax_str, true, None).unwrap());
+        let ss = link(SyntaxDefinition::load_from_str(syntax_str, None).unwrap());
         let lines = [
             "plain words\n",
             "/* now a comment */ \"and a string\"\n",
@@ -7689,7 +7746,7 @@ contexts:
       pop: true
     - match: 'q'
 "#;
-        let ss = link(SyntaxDefinition::load_from_str(syntax_str, true, None).unwrap());
+        let ss = link(SyntaxDefinition::load_from_str(syntax_str, None).unwrap());
         // Long enough to pause in: the pause is asked every few tokens.
         let long = format!("x[{}\n", "q".repeat(40));
         let mut straight = ParseState::new(&ss.syntaxes()[0]);
@@ -7742,7 +7799,7 @@ contexts:
     - match: '.*'
       pop: true
 "#;
-        let ss = link(SyntaxDefinition::load_from_str(syntax_str, true, None).unwrap());
+        let ss = link(SyntaxDefinition::load_from_str(syntax_str, None).unwrap());
         let parse = |lines: &[&str]| {
             let mut state = ParseState::new(&ss.syntaxes()[0]);
             for line in lines {
@@ -7813,7 +7870,7 @@ contexts:
       scope: word.consuming
       pop: true
 "#;
-        let syntax = SyntaxDefinition::load_from_str(syntax_str, true, None).unwrap();
+        let syntax = SyntaxDefinition::load_from_str(syntax_str, None).unwrap();
         let ss = link(syntax);
         let mut state = ParseState::new(&ss.syntaxes()[0]);
 
@@ -7855,7 +7912,7 @@ contexts:
         2: inner-a.capsort
         3: inner-b.capsort
 "#;
-        let syntax = SyntaxDefinition::load_from_str(syntax_str, true, None).unwrap();
+        let syntax = SyntaxDefinition::load_from_str(syntax_str, None).unwrap();
         let ss = link(syntax);
         let mut state = ParseState::new(&ss.syntaxes()[0]);
         let raw_ops = ops(&mut state, "ab\n", &ss);
@@ -7915,7 +7972,7 @@ contexts:
       scope: word.b.v2setmeta
       pop: true
 "#;
-        let syntax = SyntaxDefinition::load_from_str(syntax_str, true, None).unwrap();
+        let syntax = SyntaxDefinition::load_from_str(syntax_str, None).unwrap();
         let ss = link(syntax);
         let mut state = ParseState::new(&ss.syntaxes()[0]);
         let raw_ops = ops(&mut state, "GO hello\n", &ss);
@@ -7973,7 +8030,7 @@ contexts:
     - match: '\w+'
       scope: word.follow.v2setrestore
 "#;
-        let syntax = SyntaxDefinition::load_from_str(syntax_str, true, None).unwrap();
+        let syntax = SyntaxDefinition::load_from_str(syntax_str, None).unwrap();
         let ss = link(syntax);
         let mut state = ParseState::new(&ss.syntaxes()[0]);
         let raw_ops = ops(&mut state, "{xhello\n", &ss);
@@ -8055,7 +8112,7 @@ contexts:
     - match: '\w+'
       scope: variable.parameter.v2settargetclear
 "#;
-        let syntax = SyntaxDefinition::load_from_str(syntax_str, true, None).unwrap();
+        let syntax = SyntaxDefinition::load_from_str(syntax_str, None).unwrap();
         let ss = link(syntax);
         let mut state = ParseState::new(&ss.syntaxes()[0]);
         // Mirrors `(defun averagenum (n1 n2))`: outer `(...)` carries
@@ -8139,7 +8196,7 @@ contexts:
       scope: word.top.v2clear
       pop: true
 "#;
-        let syntax = SyntaxDefinition::load_from_str(syntax_str, true, None).unwrap();
+        let syntax = SyntaxDefinition::load_from_str(syntax_str, None).unwrap();
         let ss = link(syntax);
         let mut state = ParseState::new(&ss.syntaxes()[0]);
         let raw_ops = ops(&mut state, "GO hello\n", &ss);
@@ -8216,7 +8273,6 @@ contexts:
       escape_captures:
         0: punctuation.end.v2skip
 "#,
-            true,
             None,
         )
         .unwrap();
@@ -8233,7 +8289,6 @@ contexts:
     - match: '\w+'
       scope: keyword.v2skipemb
 "#,
-            true,
             None,
         )
         .unwrap();
@@ -8305,7 +8360,6 @@ contexts:
     - match: '\w+'
       scope: word.v2host
 "#,
-            true,
             None,
         )
         .unwrap();
@@ -8324,7 +8378,6 @@ contexts:
     - match: '\w+'
       scope: keyword.v1guest
 "#,
-            true,
             None,
         )
         .unwrap();
@@ -8392,7 +8445,7 @@ contexts:
     - match: '.'
       scope: deep.char
 "#;
-        let syntax = SyntaxDefinition::load_from_str(syntax, true, None).unwrap();
+        let syntax = SyntaxDefinition::load_from_str(syntax, None).unwrap();
         let ss = link(syntax);
         let mut state = ParseState::new(&ss.syntaxes()[0]);
 
@@ -8448,7 +8501,7 @@ contexts:
     - match: '.'
       scope: inner.char
 "#;
-        let syntax = SyntaxDefinition::load_from_str(syntax, true, None).unwrap();
+        let syntax = SyntaxDefinition::load_from_str(syntax, None).unwrap();
         let ss = link(syntax);
 
         // Test 1: "<<" opens, ">>" should NOT close it, "<<" should close it
@@ -8507,7 +8560,7 @@ contexts:
     - match: '.'
       scope: inner.char
 "#;
-        let ss = link(SyntaxDefinition::load_from_str(syntax, true, None).unwrap());
+        let ss = link(SyntaxDefinition::load_from_str(syntax, None).unwrap());
         let mut state = ParseState::new(&ss.syntaxes()[0]);
         let line = "[<<a] [>>b<<c>>]\n";
         let ops = state.parse_line(line, &ss).unwrap().ops;
@@ -8578,7 +8631,7 @@ contexts:
     - match: '.'
       scope: body.char
 "#;
-        let syntax = SyntaxDefinition::load_from_str(syntax, true, None).unwrap();
+        let syntax = SyntaxDefinition::load_from_str(syntax, None).unwrap();
         let ss = link(syntax);
         let mut state = ParseState::new(&ss.syntaxes()[0]);
 
@@ -8652,7 +8705,7 @@ contexts:
     - match: '.'
       scope: embedded.char
 "#;
-        let syntax = SyntaxDefinition::load_from_str(syntax, true, None).unwrap();
+        let syntax = SyntaxDefinition::load_from_str(syntax, None).unwrap();
         let ss = link(syntax);
         let mut state = ParseState::new(&ss.syntaxes()[0]);
 
@@ -8757,7 +8810,7 @@ contexts:
       scope: counter.char
 "#;
         let mut builder = SyntaxSetBuilder::new();
-        builder.add(SyntaxDefinition::load_from_str(syntax, true, None).unwrap());
+        builder.add(SyntaxDefinition::load_from_str(syntax, None).unwrap());
         let ss = builder.build();
         let state = ParseState::new(ss.find_syntax_by_name("counter").unwrap());
         (ss, state)
@@ -8844,7 +8897,7 @@ contexts:
     - match: '.|\n'
       scope: fallback.char
 "#;
-        let syntax = SyntaxDefinition::load_from_str(syntax_str, true, None).unwrap();
+        let syntax = SyntaxDefinition::load_from_str(syntax_str, None).unwrap();
         let ss = link(syntax);
         let mut state = ParseState::new(&ss.syntaxes()[0]);
         let line1 = format!("TRY{}\n", "a".repeat(100));
@@ -8910,7 +8963,6 @@ contexts:
                 - match: 'a'
                   pop: -1
             "#,
-            true,
             None,
         );
         assert!(err.is_err(), "pop: -1 must not load, got {err:?}");
@@ -8928,7 +8980,6 @@ contexts:
                   branch_point: bp
                   branch: []
             "#,
-            true,
             None,
         );
         assert!(
@@ -8948,7 +8999,6 @@ contexts:
                 - match: 'a'
                   pop: 5
             "#,
-            true,
             None,
         )
         .unwrap();
@@ -8968,7 +9018,6 @@ contexts:
                 - match: ''
                   pop: 0
             "#,
-            true,
             None,
         )
         .unwrap();
