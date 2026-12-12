@@ -2420,20 +2420,13 @@ impl ParseState {
         }
         self.push_meta_ops(false, match_end, level_context, op_to_use, syntax_set, ops)?;
 
-        if let Some(synthetic_op) = synthetic_op {
-            // Execute the synthetic Push through perform_op
-            let synthetic_pat = MatchPattern::new(
-                pat.has_captures,
-                pat.regex.regex_str().to_string(),
-                pat.scope.clone(),
-                pat.captures.clone(),
-                synthetic_op,
-                pat.with_prototype.as_deref().cloned(),
-            );
-            self.perform_op(line, &reg_match.regions, &synthetic_pat, syntax_set)
-        } else {
-            self.perform_op(line, &reg_match.regions, pat, syntax_set)
-        }
+        self.perform_op(
+            line,
+            &reg_match.regions,
+            op_to_use,
+            pat.with_prototype.as_deref(),
+            syntax_set,
+        )
     }
 
     /// Handle a `fail` operation by rewinding to the named branch point.
@@ -3619,12 +3612,13 @@ impl ParseState {
         &mut self,
         line: &str,
         regions: &Region,
-        pat: &MatchPattern,
+        operation: &MatchOperation,
+        with_prototype: Option<&ContextReference>,
         syntax_set: &SyntaxSet,
     ) -> Result<bool, ParsingError> {
         // filled in by the `Embed` arm below.
         let mut embed_holder: Option<(ContextId, usize)> = None;
-        let (ctx_refs, old_proto_ids, is_embed) = match pat.operation {
+        let (ctx_refs, old_proto_ids, is_embed) = match *operation {
             MatchOperation::Push {
                 ref ctx_refs,
                 pop_count,
@@ -3742,7 +3736,7 @@ impl ParseState {
                 // top most on the stack after all the contexts are pushed - this is also
                 // referred to as the "target" of the push by sublimehq - see
                 // https://forum.sublimetext.com/t/dev-build-3111/19240/17 for more info
-                if let Some(ref p) = pat.with_prototype {
+                if let Some(p) = with_prototype {
                     proto_ids.push(p.id()?);
                 }
             }
@@ -3779,7 +3773,7 @@ impl ParseState {
 
         // For Embed: push an EscapeEntry with the resolved escape regex
         if is_embed {
-            if let MatchOperation::Embed { ref escape, .. } = pat.operation {
+            if let MatchOperation::Embed { ref escape, .. } = *operation {
                 let resolved_regex = if escape.has_captures {
                     // Resolve backrefs in escape regex using the triggering match's captures
                     let new_regex_str =
