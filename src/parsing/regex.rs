@@ -1376,8 +1376,10 @@ mod regex_impl {
     use std::error::Error;
     use std::fmt;
 
+    /// Boxed: a compiled program is about half a kilobyte inline, and every
+    /// pattern holds two slots for one, of which a search compiles at most one.
     pub struct Regex {
-        regex: RegexType,
+        regex: Box<RegexType>,
     }
 
     impl fmt::Debug for Regex {
@@ -1413,7 +1415,9 @@ mod regex_impl {
                 &ONIG_ENCODING_UTF8,
                 &OnigSyntaxOniguruma,
             ) {
-                Ok(regex) => Ok(Regex { regex }),
+                Ok(regex) => Ok(Regex {
+                    regex: Box::new(regex),
+                }),
                 Err(error) => Err(Box::new(error)),
             }
         }
