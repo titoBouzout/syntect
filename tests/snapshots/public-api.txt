@@ -707,7 +707,6 @@ pub fn syntect::html::ClassedHTMLGenerator<'a>::finalize(self) -> alloc::string:
 pub fn syntect::html::ClassedHTMLGenerator<'a>::ignore_bad_patterns(&mut self, ignore: bool)
 pub fn syntect::html::ClassedHTMLGenerator<'a>::new(syntax_reference: &'a syntect::parsing::SyntaxReference, syntax_set: &'a syntect::parsing::SyntaxSet) -> syntect::html::ClassedHTMLGenerator<'a>
 pub fn syntect::html::ClassedHTMLGenerator<'a>::new_with_class_style(syntax_reference: &'a syntect::parsing::SyntaxReference, syntax_set: &'a syntect::parsing::SyntaxSet, style: syntect::html::ClassStyle) -> syntect::html::ClassedHTMLGenerator<'a>
-pub fn syntect::html::ClassedHTMLGenerator<'a>::parse_html_for_line(&mut self, line: &str)
 pub fn syntect::html::ClassedHTMLGenerator<'a>::parse_html_for_line_which_includes_newline(&mut self, line: &str) -> core::result::Result<(), syntect::Error>
 impl<'a> core::marker::Freeze for syntect::html::ClassedHTMLGenerator<'a>
 impl<'a> core::marker::Send for syntect::html::ClassedHTMLGenerator<'a>
@@ -939,13 +938,12 @@ pub syntect::parsing::syntax_definition::SyntaxDefinition::extends: alloc::vec::
 pub syntect::parsing::syntax_definition::SyntaxDefinition::file_extensions: alloc::vec::Vec<alloc::string::String>
 pub syntect::parsing::syntax_definition::SyntaxDefinition::first_line_match: core::option::Option<alloc::string::String>
 pub syntect::parsing::syntax_definition::SyntaxDefinition::hidden: bool
-pub syntect::parsing::syntax_definition::SyntaxDefinition::lines_include_newline: bool
 pub syntect::parsing::syntax_definition::SyntaxDefinition::name: alloc::string::String
 pub syntect::parsing::syntax_definition::SyntaxDefinition::scope: syntect::parsing::Scope
 pub syntect::parsing::syntax_definition::SyntaxDefinition::variables: std::collections::hash::map::HashMap<alloc::string::String, alloc::string::String>
 pub syntect::parsing::syntax_definition::SyntaxDefinition::version: u32
 impl syntect::parsing::syntax_definition::SyntaxDefinition
-pub fn syntect::parsing::syntax_definition::SyntaxDefinition::load_from_str(s: &str, lines_include_newline: bool, fallback_name: core::option::Option<&str>) -> core::result::Result<syntect::parsing::syntax_definition::SyntaxDefinition, syntect::parsing::ParseSyntaxError>
+pub fn syntect::parsing::syntax_definition::SyntaxDefinition::load_from_str(s: &str, fallback_name: core::option::Option<&str>) -> core::result::Result<syntect::parsing::syntax_definition::SyntaxDefinition, syntect::parsing::ParseSyntaxError>
 impl core::clone::Clone for syntect::parsing::syntax_definition::SyntaxDefinition
 pub fn syntect::parsing::syntax_definition::SyntaxDefinition::clone(&self) -> syntect::parsing::syntax_definition::SyntaxDefinition
 impl core::cmp::Eq for syntect::parsing::syntax_definition::SyntaxDefinition
@@ -1311,13 +1309,12 @@ pub syntect::parsing::SyntaxDefinition::extends: alloc::vec::Vec<alloc::string::
 pub syntect::parsing::SyntaxDefinition::file_extensions: alloc::vec::Vec<alloc::string::String>
 pub syntect::parsing::SyntaxDefinition::first_line_match: core::option::Option<alloc::string::String>
 pub syntect::parsing::SyntaxDefinition::hidden: bool
-pub syntect::parsing::SyntaxDefinition::lines_include_newline: bool
 pub syntect::parsing::SyntaxDefinition::name: alloc::string::String
 pub syntect::parsing::SyntaxDefinition::scope: syntect::parsing::Scope
 pub syntect::parsing::SyntaxDefinition::variables: std::collections::hash::map::HashMap<alloc::string::String, alloc::string::String>
 pub syntect::parsing::SyntaxDefinition::version: u32
 impl syntect::parsing::syntax_definition::SyntaxDefinition
-pub fn syntect::parsing::syntax_definition::SyntaxDefinition::load_from_str(s: &str, lines_include_newline: bool, fallback_name: core::option::Option<&str>) -> core::result::Result<syntect::parsing::syntax_definition::SyntaxDefinition, syntect::parsing::ParseSyntaxError>
+pub fn syntect::parsing::syntax_definition::SyntaxDefinition::load_from_str(s: &str, fallback_name: core::option::Option<&str>) -> core::result::Result<syntect::parsing::syntax_definition::SyntaxDefinition, syntect::parsing::ParseSyntaxError>
 impl core::clone::Clone for syntect::parsing::syntax_definition::SyntaxDefinition
 pub fn syntect::parsing::syntax_definition::SyntaxDefinition::clone(&self) -> syntect::parsing::syntax_definition::SyntaxDefinition
 impl core::cmp::Eq for syntect::parsing::syntax_definition::SyntaxDefinition
@@ -1383,7 +1380,6 @@ pub fn syntect::parsing::SyntaxSet::warm(&self, index: usize) -> core::result::R
 pub fn syntect::parsing::SyntaxSet::warnings(&self) -> &[alloc::string::String]
 impl syntect::parsing::SyntaxSet
 pub fn syntect::parsing::SyntaxSet::load_defaults_newlines() -> syntect::parsing::SyntaxSet
-pub fn syntect::parsing::SyntaxSet::load_defaults_nonewlines() -> syntect::parsing::SyntaxSet
 impl core::clone::Clone for syntect::parsing::SyntaxSet
 pub fn syntect::parsing::SyntaxSet::clone(&self) -> syntect::parsing::SyntaxSet
 impl core::default::Default for syntect::parsing::SyntaxSet
@@ -1403,7 +1399,7 @@ impl core::panic::unwind_safe::UnwindSafe for syntect::parsing::SyntaxSet
 pub struct syntect::parsing::SyntaxSetBuilder
 impl syntect::parsing::SyntaxSetBuilder
 pub fn syntect::parsing::SyntaxSetBuilder::add(&mut self, syntax: syntect::parsing::syntax_definition::SyntaxDefinition)
-pub fn syntect::parsing::SyntaxSetBuilder::add_from_folder<P: core::convert::AsRef<std::path::Path>>(&mut self, folder: P, lines_include_newline: bool) -> core::result::Result<(), syntect::LoadingError>
+pub fn syntect::parsing::SyntaxSetBuilder::add_from_folder<P: core::convert::AsRef<std::path::Path>>(&mut self, folder: P) -> core::result::Result<(), syntect::LoadingError>
 pub fn syntect::parsing::SyntaxSetBuilder::add_plain_text_syntax(&mut self)
 pub fn syntect::parsing::SyntaxSetBuilder::build(self) -> syntect::parsing::SyntaxSet
 pub fn syntect::parsing::SyntaxSetBuilder::new() -> syntect::parsing::SyntaxSetBuilder

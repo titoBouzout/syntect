@@ -77,17 +77,14 @@ struct Written {
     at: usize,
     scope_stack: ScopeStack,
     open_spans: isize,
-    /// What the deprecated `parse_html_for_line` adds after the line.
-    trailer: &'static str,
 }
 
 impl Page {
-    fn written(&self, trailer: &'static str) -> Written {
+    fn written(&self) -> Written {
         Written {
             at: self.html.len(),
             scope_stack: self.scope_stack.clone(),
             open_spans: self.open_spans,
-            trailer,
         }
     }
 
@@ -98,17 +95,11 @@ impl Page {
         self.open_spans = written.open_spans;
     }
 
-    fn write(
-        &mut self,
-        line: &str,
-        ops: &[(usize, ScopeStackOp)],
-        trailer: &str,
-    ) -> Result<(), Error> {
+    fn write(&mut self, line: &str, ops: &[(usize, ScopeStackOp)]) -> Result<(), Error> {
         let (formatted_line, delta) =
             line_tokens_to_classed_spans(line, ops, self.style, &mut self.scope_stack)?;
         self.open_spans += delta;
         self.html.push_str(&formatted_line);
-        self.html.push_str(trailer);
         Ok(())
     }
 }
@@ -149,30 +140,24 @@ impl<'a> ClassedHTMLGenerator<'a> {
 
     /// Parse the line of code and update the internal HTML buffer with tagged HTML
     ///
-    /// *Note:* This function requires `line` to include a newline at the end and
-    /// also use of the `load_defaults_newlines` version of the syntaxes.
+    /// *Note:* This function requires `line` to include a newline at the end.
     ///
     /// # Errors
     ///
     /// If parsing the line fails, with the errors of [`ParseState::parse_line`](crate::parsing::ParseState::parse_line), or the ops it returns do not apply to the scope stack.
     pub fn parse_html_for_line_which_includes_newline(&mut self, line: &str) -> Result<(), Error> {
-        self.write_line(line, "")
-    }
-
-    fn write_line(&mut self, line: &str, trailer: &'static str) -> Result<(), Error> {
         let out = self.parse_state.parse_line(line, self.syntax_set)?;
         if let Some(from) = take_corrections(&mut self.held, out.replayed) {
             self.page.rewind(&self.held[from].before);
             for held in &mut self.held[from..] {
-                held.before = self.page.written(held.before.trailer);
-                self.page
-                    .write(&held.text, &held.ops, held.before.trailer)?;
+                held.before = self.page.written();
+                self.page.write(&held.text, &held.ops)?;
             }
         }
         // Asked after the parse: the line a branch opens on is one it revises.
         if self.parse_state.is_speculative() {
-            let before = self.page.written(trailer);
-            self.page.write(line, &out.ops, trailer)?;
+            let before = self.page.written();
+            self.page.write(line, &out.ops)?;
             self.held.push(Held {
                 number: self.parse_state.line_number(),
                 text: line.to_owned(),
@@ -181,28 +166,9 @@ impl<'a> ClassedHTMLGenerator<'a> {
             });
         } else {
             self.held.clear();
-            self.page.write(line, &out.ops, trailer)?;
+            self.page.write(line, &out.ops)?;
         }
         Ok(())
-    }
-
-    /// Parse the line of code and update the internal HTML buffer with tagged HTML
-    ///
-    /// ## Warning
-    /// Due to an unfortunate oversight this function adds a newline after the HTML line,
-    /// and thus requires lines to be passed without newlines in them, and thus requires
-    /// usage of the `load_defaults_nonewlines` version of the default syntaxes.
-    ///
-    /// These versions of the syntaxes can have occasionally incorrect highlighting
-    /// but this function can't be changed without breaking compatibility so is deprecated.
-    #[deprecated(
-        since = "4.5.0",
-        note = "Please use `parse_html_for_line_which_includes_newline` instead"
-    )]
-    pub fn parse_html_for_line(&mut self, line: &str) {
-        // retain newline
-        self.write_line(line, "\n")
-            .expect("Please use `parse_html_for_line_which_includes_newline` instead");
     }
 
     /// Close all open `<span>` tags and return the finished HTML string
@@ -749,7 +715,7 @@ mod tests {
         // This syntax I wrote tests edge cases of prototypes
         // I verified the output HTML against what ST3 does with the same syntax and file
         let mut builder = SyntaxSetBuilder::new();
-        builder.add_from_folder("testdata", true).unwrap();
+        builder.add_from_folder("testdata").unwrap();
         let ss = builder.build();
         let ts = ThemeSet::load_defaults();
         let html = highlighted_html_for_file(
@@ -767,7 +733,6 @@ mod tests {
         let current_code = "{\n    \"headers\": [\"Number\", \"Title\"],\n    \"records\": [\n        [\"1\", \"Gutenberg\"],\n        [\"2\", \"Printing\"]\n    ],\n}\n";
         let syntax_def = SyntaxDefinition::load_from_str(
             include_str!("../testdata/JSON.sublime-syntax"),
-            true,
             None,
         )
         .unwrap();
@@ -870,19 +835,14 @@ mod revised_tests {
     #[test]
     fn a_line_a_fail_takes_back_is_written_again() {
         let ss = revised_line_set();
-        for deprecated in [false, true] {
+        {
             let mut h = ClassedHTMLGenerator::new_with_class_style(
                 &ss.syntaxes()[0],
                 &ss,
                 ClassStyle::Spaced,
             );
             for line in ["TRY\n", "FAIL\n", "x\n"] {
-                if deprecated {
-                    #[allow(deprecated)]
-                    h.parse_html_for_line(line.trim_end());
-                } else {
-                    h.parse_html_for_line_which_includes_newline(line).unwrap();
-                }
+                h.parse_html_for_line_which_includes_newline(line).unwrap();
             }
             let html = h.finalize();
             assert!(html.contains("fallback content"), "{html}");

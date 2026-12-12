@@ -25,8 +25,21 @@ says so (#291, #710), where it used to fail on unresolved items.
 
 ## Lines carry their newline
 
-`SyntaxSet::load_defaults_nonewlines`, and loading with
-`lines_include_newline: false`, are deprecated and will be removed (#394).
+Lines are parsed with their `\n`, as Sublime Text parses them (#394).
+`SyntaxSet::load_defaults_nonewlines` is gone, and
+`SyntaxDefinition::load_from_str` and `SyntaxSetBuilder::add_from_folder` no
+longer take `lines_include_newline`. `SyntaxSet::load_from_folder` used to load
+for lines without their `\n`, and now loads for lines with it.
+
+```rust
+// before
+builder.add_from_folder(folder, true)?;
+let def = SyntaxDefinition::load_from_str(yaml, true, None)?;
+// after
+builder.add_from_folder(folder)?;
+let def = SyntaxDefinition::load_from_str(yaml, None)?;
+```
+
 Load the newlines set and give each line with its `\n`:
 
 ```rust
@@ -44,8 +57,8 @@ for line in LinesWithEndings::from(text) {
 }
 ```
 
-`ClassedHTMLGenerator::parse_html_for_line` (deprecated since 4.5) adds the
-newline itself; use `parse_html_for_line_which_includes_newline`.
+`ClassedHTMLGenerator::parse_html_for_line`, deprecated since 4.5, is gone:
+use `parse_html_for_line_which_includes_newline`.
 
 ## Parsing a line
 
@@ -128,7 +141,7 @@ exhaustive matches on them need the new arms.
 - `MatchPattern::with_prototype` is `Option<Box<ContextReference>>`.
 - `Context::meta_include_prototype` is `Option<bool>` (`None`: unset, read as
   `true`), and `Context::new` takes one.
-- `SyntaxDefinition` gains `extends`, `version` and `lines_include_newline`;
+- `SyntaxDefinition` gains `extends` and `version`;
   `SyntaxReference` gains `version`.
 - `MatchIter` yields `Result<(&Context, usize), ParsingError>`.
 - `Regex::search` takes `allow_empty: bool`.

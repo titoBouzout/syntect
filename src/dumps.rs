@@ -269,14 +269,10 @@ fn deserialize_from_reader_impl<T: DeserializeOwned, R: BufRead>(
 #[cfg(feature = "default-syntaxes")]
 impl SyntaxSet {
     /// Instantiates a new syntax set from a binary dump of Sublime Text's default open source
-    /// syntax definitions.
+    /// syntax definitions, included in this library's binary for convenience.
     ///
-    /// These dumps are included in this library's binary for convenience.
-    ///
-    /// This method loads the version for parsing line strings with no `\n` characters at the end.
-    /// If you're able to efficiently include newlines at the end of strings, use
-    /// [`load_defaults_newlines`] since it works better. See [`SyntaxSetBuilder::add_from_folder`]
-    /// for more info on this issue.
+    /// The definitions match lines that end in their newline, as Sublime Text's do: give each
+    /// line with its `\n`, for example through [`LinesWithEndings`](crate::util::LinesWithEndings).
     ///
     /// This is the recommended way of creating a syntax set for non-advanced use cases. It is also
     /// significantly faster than loading the YAML files.
@@ -284,40 +280,6 @@ impl SyntaxSet {
     /// Note that you can load additional syntaxes after doing this. If you want you can even use
     /// the fact that SyntaxDefinitions are serializable with the serde-wincode crate to cache dumps of
     /// additional syntaxes yourself.
-    ///
-    /// [`load_defaults_newlines`]: #method.load_defaults_nonewlines
-    /// [`SyntaxSetBuilder::add_from_folder`]: struct.SyntaxSetBuilder.html#method.add_from_folder
-    #[deprecated(
-        since = "6.0.0",
-        note = "use `load_defaults_newlines` and give each line with its `\\n`, for example \
-                through `syntect::util::LinesWithEndings`; lines without one are going (#394)"
-    )]
-    pub fn load_defaults_nonewlines() -> SyntaxSet {
-        #[cfg(feature = "metadata")]
-        {
-            let mut ps: SyntaxSet = SyntaxSet::from_uncompressed_static(include_bytes!(
-                "../assets/default_nonewlines.packdump"
-            ))
-            .unwrap();
-            let metadata = from_binary(include_bytes!("../assets/default_metadata.packdump"));
-            ps.metadata = metadata;
-            ps
-        }
-        #[cfg(not(feature = "metadata"))]
-        {
-            SyntaxSet::from_uncompressed_static(include_bytes!(
-                "../assets/default_nonewlines.packdump"
-            ))
-            .unwrap()
-        }
-    }
-
-    /// Same as [`load_defaults_nonewlines`] but for parsing line strings with newlines at the end.
-    ///
-    /// These are separate methods because thanks to linker garbage collection, only the serialized
-    /// dumps for the method(s) you call will be included in the binary (each is ~200kb for now).
-    ///
-    /// [`load_defaults_nonewlines`]: #method.load_defaults_nonewlines
     pub fn load_defaults_newlines() -> SyntaxSet {
         #[cfg(feature = "metadata")]
         {
@@ -386,7 +348,7 @@ mod tests {
 
         let mut builder2 = SyntaxSetBuilder::new();
         builder2
-            .add_from_folder("testdata/Packages", false)
+            .add_from_folder("testdata/Packages")
             .unwrap();
         let ss2 = builder2.build();
         let bin2 = dump_binary(&ss2);

@@ -85,7 +85,7 @@ fn main() {
     let start = Instant::now();
     let mut builder = SyntaxSetBuilder::new();
     for folder in matches.opt_strs("syntaxes") {
-        if let Err(error) = builder.add_from_folder(&folder, true) {
+        if let Err(error) = builder.add_from_folder(&folder) {
             eprintln!("cannot load {folder}: {error}");
             std::process::exit(2);
         }

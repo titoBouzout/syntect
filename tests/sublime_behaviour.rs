@@ -11,7 +11,7 @@ mod sublime_text {
         builder.add_plain_text_syntax();
         for yaml in definitions {
             builder.add(
-                SyntaxDefinition::load_from_str(yaml, true, None).expect("the definition loads"),
+                SyntaxDefinition::load_from_str(yaml, None).expect("the definition loads"),
             );
         }
         builder.build()

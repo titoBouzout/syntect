@@ -10,8 +10,7 @@ licence links point at that commit.
 
 ## Syntaxes
 
-`default_newlines.packdump`, `default_nonewlines.packdump` and
-`default_metadata.packdump` hold every `.sublime-syntax` and `.tmPreferences`
+`default_newlines.packdump` and `default_metadata.packdump` hold every `.sublime-syntax` and `.tmPreferences`
 file of:
 
 - [sublimehq/Packages](https://github.com/sublimehq/Packages), Sublime Text's
