@@ -125,7 +125,36 @@ enum Literals {
     /// An alternation of them — `(?:pub|fn|let)` — searched together, leftmost first.
     Any(Box<aho_corasick::AhoCorasick>),
     /// The same with SIMD, where the CPU and the literals allow it.
-    Packed(Box<aho_corasick::packed::Searcher>),
+    Packed(Box<Packed>),
+}
+
+/// A packed searcher, and the bytes its literals start with.
+#[derive(Debug)]
+struct Packed {
+    searcher: aho_corasick::packed::Searcher,
+    first: [u64; 4],
+}
+
+impl Packed {
+    fn new(searcher: aho_corasick::packed::Searcher, literals: &[Vec<u8>]) -> Packed {
+        let mut first = [0; 4];
+        for &b in literals.iter().filter_map(|literal| literal.first()) {
+            first[usize::from(b >> 6)] |= 1 << (b & 63);
+        }
+        Packed { searcher, first }
+    }
+
+    /// A haystack too short for SIMD is searched by Rabin-Karp, which pays for
+    /// a hash at every byte: a line's tail with none of the first bytes is not.
+    fn find(&self, haystack: &[u8]) -> Option<usize> {
+        if haystack.len() >= self.searcher.minimum_len() {
+            return self.searcher.find(haystack).map(|m| m.start());
+        }
+        let at = haystack
+            .iter()
+            .position(|&b| self.first[usize::from(b >> 6)] >> (b & 63) & 1 != 0)?;
+        self.searcher.find(&haystack[at..]).map(|m| at + m.start())
+    }
 }
 
 impl Prefilter {
@@ -139,7 +168,7 @@ impl Prefilter {
         let at = match &self.literals {
             Literals::One(finder) => finder.find(haystack),
             Literals::Any(set) => set.find(haystack).map(|m| m.start()),
-            Literals::Packed(set) => set.find(haystack).map(|m| m.start()),
+            Literals::Packed(set) => set.find(haystack),
         }?;
         Some(if self.starts { at } else { 0 })
     }
@@ -331,7 +360,7 @@ impl Prefilter {
             return packed
                 .extend(literals)
                 .build()
-                .map(|set| Literals::Packed(Box::new(set)));
+                .map(|set| Literals::Packed(Box::new(Packed::new(set, literals))));
         }
         // Leftmost, since the standard kind reports the match that ends first.
         let set = aho_corasick::AhoCorasick::builder()
