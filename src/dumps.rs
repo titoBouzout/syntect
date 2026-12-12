@@ -49,6 +49,10 @@ pub enum DumpError {
 /// Dumps an object to the given writer in a compressed binary format
 ///
 /// The writer is encoded with the `serde-wincode` crate and compressed with `flate2`.
+///
+/// # Errors
+///
+/// `DumpError::Serialize` if `to_dump` cannot be encoded, and `DumpError::Io` if writing to `output` fails.
 #[cfg(feature = "dump-create")]
 pub fn dump_to_writer<T: Serialize, W: Write>(to_dump: &T, output: W) -> Result<(), DumpError> {
     serialize_to_writer_impl(to_dump, output, true)
@@ -117,6 +121,10 @@ pub(crate) fn decompress(data: &[u8]) -> Result<Vec<u8>, DumpError> {
 /// the `serde-wincode` crate and then compressed with the `flate2` crate.
 ///
 /// [`dump_to_writer`]: fn.dump_to_writer.html
+///
+/// # Errors
+///
+/// `DumpError::Io` if the file cannot be created or written, and `DumpError::Serialize` if `o` cannot be encoded.
 #[cfg(feature = "dump-create")]
 pub fn dump_to_file<T: Serialize, P: AsRef<Path>>(o: &T, path: P) -> Result<(), DumpError> {
     let out = BufWriter::new(File::create(path)?);
@@ -124,6 +132,10 @@ pub fn dump_to_file<T: Serialize, P: AsRef<Path>>(o: &T, path: P) -> Result<(), 
 }
 
 /// A helper function for decoding and decompressing data from a reader
+///
+/// # Errors
+///
+/// `DumpError::Io` if reading fails, and `DumpError::Serialize` if the data is not a compressed dump of a `T`, such as one written by another version of syntect.
 #[cfg(feature = "dump-load")]
 pub fn from_reader<T: DeserializeOwned, R: BufRead>(input: R) -> Result<T, DumpError> {
     deserialize_from_reader_impl(input, true)
@@ -138,6 +150,10 @@ pub fn from_binary<T: DeserializeOwned>(v: &[u8]) -> T {
 }
 
 /// Returns a fully loaded object from a binary dump file.
+///
+/// # Errors
+///
+/// `DumpError::Io` if the file cannot be opened or read, and `DumpError::Serialize` if it is not a compressed dump of a `T`, such as one written by another version of syntect.
 #[cfg(feature = "dump-load")]
 pub fn from_dump_file<T: DeserializeOwned, P: AsRef<Path>>(path: P) -> Result<T, DumpError> {
     let contents = std::fs::read(path)?;
@@ -148,6 +164,10 @@ pub fn from_dump_file<T: DeserializeOwned, P: AsRef<Path>>(path: P) -> Result<T,
 /// itself shall not be compressed, because the data for its lazy-loaded
 /// syntaxes are already compressed. Compressing another time just results in
 /// bad performance.
+///
+/// # Errors
+///
+/// `DumpError::Io` if the file cannot be created or written, and `DumpError::Serialize` if `o` cannot be encoded.
 #[cfg(feature = "dump-create")]
 pub fn dump_to_uncompressed_file<T: Serialize, P: AsRef<Path>>(
     o: &T,
@@ -160,6 +180,10 @@ pub fn dump_to_uncompressed_file<T: Serialize, P: AsRef<Path>>(
 /// The same as [`dump_to_uncompressed_file`], to a writer
 /// rather than to a path: for a dump that goes somewhere other than the start
 /// of a file of its own, such as after a header the caller writes first.
+///
+/// # Errors
+///
+/// `DumpError::Serialize` if `to_dump` cannot be encoded, and `DumpError::Io` if writing to `output` fails.
 #[cfg(feature = "dump-create")]
 pub fn dump_uncompressed_to_writer<T: Serialize, W: Write>(
     to_dump: &T,
@@ -170,6 +194,10 @@ pub fn dump_uncompressed_to_writer<T: Serialize, W: Write>(
 
 /// To be used when deserializing a [`SyntaxSet`] that was previously written to
 /// file using [dump_to_uncompressed_file].
+///
+/// # Errors
+///
+/// `DumpError::Io` if the file cannot be opened or read, and `DumpError::Serialize` if it is not an uncompressed dump of a `T`, such as one written by another version of syntect.
 #[cfg(feature = "dump-load")]
 pub fn from_uncompressed_dump_file<T: DeserializeOwned, P: AsRef<Path>>(
     path: P,
@@ -181,6 +209,10 @@ pub fn from_uncompressed_dump_file<T: DeserializeOwned, P: AsRef<Path>>(
 /// To be used when deserializing a [`SyntaxSet`] from raw data, for example
 /// data that has been embedded in your own binary with the [`include_bytes!`]
 /// macro.
+///
+/// # Errors
+///
+/// `DumpError::Serialize` if `v` is not an uncompressed dump of a `T`, such as one written by another version of syntect.
 #[cfg(feature = "dump-load")]
 pub fn from_uncompressed_data<T: DeserializeOwned>(v: &[u8]) -> Result<T, DumpError> {
     from_uncompressed_borrowed(v)

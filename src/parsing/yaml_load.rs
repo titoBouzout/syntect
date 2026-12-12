@@ -140,6 +140,10 @@ impl SyntaxDefinition {
     /// passing `false` is deprecated the same way (#394).
     ///
     /// [`SyntaxSet`]: ../struct.SyntaxSet.html
+    ///
+    /// # Errors
+    ///
+    /// `ParseSyntaxError` for YAML that does not parse or is not a syntax definition (`InvalidYaml`, `EmptyFile`, `MissingMandatoryKey`, `TypeMismatch`), a pattern that does not compile (`RegexCompileError`), a scope syntect cannot hold (`InvalidScope`), no `main` context (`MainMissing`), a variable that expands to itself (`VariableCycle`) or a `clear_scopes` Sublime Text refuses (`BadClearScopes`).
     pub fn load_from_str(
         s: &str,
         lines_include_newline: bool,

@@ -1119,6 +1119,10 @@ impl ParseState {
     /// [`ScopeStack::apply`]: struct.ScopeStack.html#method.apply
     /// [`SyntaxSet`]: struct.SyntaxSet.html
     /// [`ParseState`]: struct.ParseState.html
+    ///
+    /// # Errors
+    ///
+    /// `ParsingError::RegexCompile` when a search reaches a pattern the engine cannot compile, `ParsingError::CorruptLazyContexts` when a context's packed bytes do not unpack, and `MissingMainContext`, `MissingContext`, `BadMatchIndex` or `UnresolvedContextReference` when `syntax_set` does not hold what the state refers to, such as when it is not the set the state's syntax came from.
     pub fn parse_line(
         &mut self,
         line: &str,
@@ -1147,6 +1151,10 @@ impl ParseState {
     ///
     /// After an error the state is not meaningful to continue from. Keep a clone from
     /// before the call if you need to resume.
+    ///
+    /// # Errors
+    ///
+    /// The errors of [`parse_line`](Self::parse_line), and `ParsingError::TokenLimitExceeded` once the line needs more than `limit` tokens.
     pub fn parse_line_with_limit(
         &mut self,
         line: &str,
@@ -1172,6 +1180,10 @@ impl ParseState {
     ///
     /// After an error the state is not meaningful to continue from. Keep a clone from
     /// before the call if you need to resume.
+    ///
+    /// # Errors
+    ///
+    /// The errors of [`parse_line`](Self::parse_line), and `ParsingError::TimeLimitExceeded` once the line has taken longer than `timeout`.
     pub fn parse_line_with_timeout(
         &mut self,
         line: &str,
@@ -1195,6 +1207,10 @@ impl ParseState {
     ///
     /// Until that line is finished this state is in the middle of it: give it
     /// that line and no other.
+    ///
+    /// # Errors
+    ///
+    /// The errors of [`parse_line`](Self::parse_line).
     pub fn parse_line_pausable(
         &mut self,
         line: &str,

@@ -564,6 +564,10 @@ impl SyntaxSet {
     /// are nearly all of a dump, and a syntax never opened costs no memory.
     ///
     /// [`from_uncompressed_data`]: crate::dumps::from_uncompressed_data
+    ///
+    /// # Errors
+    ///
+    /// `DumpError::Serialize` if `data` is not an uncompressed dump of a `SyntaxSet` from this version of syntect.
     #[cfg(feature = "dump-load")]
     pub fn from_uncompressed_static(
         data: &'static [u8],
@@ -606,6 +610,10 @@ impl SyntaxSet {
     ///
     /// [`add_from_folder`]: struct.SyntaxSetBuilder.html#method.add_from_folder
     /// [`SyntaxSetBuilder`]: struct.SyntaxSetBuilder.html
+    ///
+    /// # Errors
+    ///
+    /// `LoadingError::WalkDir` if the folder cannot be walked. A definition that does not load is skipped and named in [`warnings`](Self::warnings) instead.
     #[cfg(feature = "yaml-load")]
     pub fn load_from_folder<P: AsRef<Path>>(folder: P) -> Result<SyntaxSet, LoadingError> {
         let mut builder = SyntaxSetBuilder::new();
@@ -728,6 +736,10 @@ impl SyntaxSet {
     /// assert_eq!(syntax.name, "HTML (Rails)");
     /// # }
     /// ```
+    ///
+    /// # Errors
+    ///
+    /// An I/O error if the file cannot be opened or its first line read, which happens when the file name alone does not decide its syntax.
     pub fn find_syntax_for_file<P: AsRef<Path>>(
         &self,
         path_obj: P,
@@ -882,6 +894,10 @@ impl SyntaxSet {
     /// decompressed. Call this once the first colours are up — from another
     /// thread, if need be — to trade the rest of the unpacking for that memory.
     /// An index past the end, or a syntax already unpacked whole, does nothing.
+    ///
+    /// # Errors
+    ///
+    /// `ParsingError::CorruptLazyContexts` if the syntax's packed contexts do not unpack.
     pub fn materialize(&self, index: usize) -> Result<(), ParsingError> {
         match self.syntaxes.get(index) {
             Some(syntax) if !syntax.is_unpacked() => syntax.contexts().map(drop),
@@ -899,6 +915,10 @@ impl SyntaxSet {
     /// front, from another thread if need be, for a syntax a caller knows is
     /// coming. Escape patterns are left to their first `embed`. An index past
     /// the end does nothing.
+    ///
+    /// # Errors
+    ///
+    /// `ParsingError::CorruptLazyContexts` if the syntax's packed contexts do not unpack.
     pub fn warm(&self, index: usize) -> Result<(), ParsingError> {
         let Some(syntax) = self.syntaxes.get(index) else {
             return Ok(());
@@ -987,6 +1007,10 @@ impl SyntaxSet {
 impl SyntaxReference {
     /// The syntax's `variables`, its parents' merged in, read from its packed
     /// contexts each time: a syntax unpacked keeps them only to make its patterns.
+    ///
+    /// # Errors
+    ///
+    /// `ParsingError::CorruptLazyContexts` if the syntax's packed bytes do not unpack.
     pub fn variables(&self) -> Result<HashMap<String, String>, ParsingError> {
         Ok(self.head()?.variables)
     }
@@ -1457,6 +1481,10 @@ impl SyntaxSetBuilder {
     ///
     /// Passing `false` is deprecated, and goes with `load_defaults_nonewlines` (#394): give each
     /// line with its `\n`, for example through [`LinesWithEndings`](crate::util::LinesWithEndings).
+    ///
+    /// # Errors
+    ///
+    /// `LoadingError::WalkDir` if the folder cannot be walked. A definition that does not load is skipped and named in [`warnings`](Self::warnings) instead.
     #[cfg(feature = "yaml-load")]
     pub fn add_from_folder<P: AsRef<Path>>(
         &mut self,

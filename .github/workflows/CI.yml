@@ -35,6 +35,8 @@ jobs:
           --allow clippy::block_in_if_condition_stmt
         # Prevent regressions of https://github.com/trishume/syntect/issues/98
         cargo clippy --all-features --lib -- --deny clippy::panic
+        # Every public function that returns a Result says when it fails (#440)
+        cargo clippy --all-features --lib -- --deny clippy::missing_errors_doc
     - name: Run cargo check
       run: |
         cargo check --all-features --all-targets

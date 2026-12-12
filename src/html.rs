@@ -144,6 +144,10 @@ impl<'a> ClassedHTMLGenerator<'a> {
     ///
     /// *Note:* This function requires `line` to include a newline at the end and
     /// also use of the `load_defaults_newlines` version of the syntaxes.
+    ///
+    /// # Errors
+    ///
+    /// If parsing the line fails, with the errors of [`ParseState::parse_line`](crate::parsing::ParseState::parse_line), or the ops it returns do not apply to the scope stack.
     pub fn parse_html_for_line_which_includes_newline(&mut self, line: &str) -> Result<(), Error> {
         self.write_line(line, "")
     }
@@ -373,6 +377,10 @@ fn escape_css_identifier(identifier: &str) -> String {
 ///
 /// Note that the `syntax` passed in must be from a `SyntaxSet` compiled for newline characters.
 /// This is easy to get with `SyntaxSet::load_defaults_newlines()`. (Note: this was different before v3.0)
+///
+/// # Errors
+///
+/// If parsing or highlighting a line fails, as [`HighlightLines::highlight_line`](crate::easy::HighlightLines::highlight_line) does.
 pub fn highlighted_html_for_string(
     s: &str,
     ss: &SyntaxSet,
@@ -400,6 +408,10 @@ pub fn highlighted_html_for_string(
 ///
 /// Note that the `syntax` passed in must be from a `SyntaxSet` compiled for newline characters.
 /// This is easy to get with `SyntaxSet::load_defaults_newlines()`. (Note: this was different before v3.0)
+///
+/// # Errors
+///
+/// An I/O error if the file cannot be read, and the errors of [`highlighted_html_for_string`] for its lines.
 pub fn highlighted_html_for_file<P: AsRef<Path>>(
     path: P,
     ss: &SyntaxSet,
@@ -439,6 +451,10 @@ pub fn highlighted_html_for_file<P: AsRef<Path>>(
 /// Returns the HTML string and the number of `<span>` tags opened
 /// (negative for closed). So that you can emit the correct number of closing
 /// tags at the end.
+///
+/// # Errors
+///
+/// `Error::ScopeError` if `ops` do not apply to `stack`, such as a `Restore` with nothing cleared.
 pub fn line_tokens_to_classed_spans(
     line: &str,
     ops: &[(usize, ScopeStackOp)],
@@ -562,6 +578,10 @@ fn write_css_color(s: &mut String, c: Color) {
 /// assert_eq!(html, "<span style=\"color:#d08770;\">5</span>");
 /// # }
 /// ```
+///
+/// # Errors
+///
+/// Only if formatting into the string fails, which writing to a `String` does not.
 pub fn styled_line_to_highlighted_html(
     v: &[(Style, &str)],
     bg: IncludeBackground,
@@ -573,6 +593,10 @@ pub fn styled_line_to_highlighted_html(
 
 /// Like `styled_line_to_highlighted_html` but appends to a `String` for increased efficiency.
 /// In fact `styled_line_to_highlighted_html` is just a wrapper around this function.
+///
+/// # Errors
+///
+/// Only if formatting into the string fails, which writing to a `String` does not.
 pub fn append_highlighted_html_for_styled_line(
     v: &[(Style, &str)],
     bg: IncludeBackground,

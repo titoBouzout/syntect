@@ -125,6 +125,10 @@ impl<'a> HighlightLines<'a> {
     ///
     /// The line may be read differently once later lines are seen, and its
     /// ranges are not revised: see [`highlight_line_final`](Self::highlight_line_final).
+    ///
+    /// # Errors
+    ///
+    /// If parsing the line fails, with the errors of [`ParseState::parse_line`](crate::parsing::ParseState::parse_line), or the ops it returns do not apply to the scope stack.
     pub fn highlight_line<'b>(
         &mut self,
         line: &'b str,
@@ -138,6 +142,10 @@ impl<'a> HighlightLines<'a> {
     /// since it opened, read as it was settled, with this one last.
     ///
     /// Call [`finish`](Self::finish) after the last line for any still held.
+    ///
+    /// # Errors
+    ///
+    /// If parsing the line fails, with the errors of [`ParseState::parse_line`](crate::parsing::ParseState::parse_line), or the ops it returns do not apply to the scope stack.
     pub fn highlight_line_final(
         &mut self,
         line: &str,
@@ -300,6 +308,9 @@ impl<'a> HighlightFile<'a> {
     /// # }
     /// ```
     ///
+    /// # Errors
+    ///
+    /// An I/O error if the file cannot be opened, or its first line cannot be read where the file name alone does not decide its syntax.
     pub fn new<P: AsRef<Path>>(
         path_obj: P,
         ss: &SyntaxSet,
