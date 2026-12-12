@@ -67,9 +67,10 @@ pub struct ParseLineOutput {
     /// number of the line it replaces. Non-empty only when a cross-line `fail`
     /// just resolved.
     ///
-    /// Named rather than positional: a second cross-line fail on one
-    /// `parse_line` appends another run, so pairing the i-th entry with the
-    /// i-th buffered line put one line's ops on another's text (#655).
+    /// Named rather than positional, each line once with its latest reading:
+    /// a second cross-line fail on one `parse_line` re-reads lines a first one
+    /// already corrected, and pairing the i-th entry with the i-th buffered
+    /// line put one line's ops on another's text (#655).
     pub replayed: Vec<(usize, Vec<(usize, ScopeStackOp)>)>,
     /// Warnings collected during parsing (e.g. branch point expiry).
     pub warnings: Vec<String>,
@@ -2755,6 +2756,10 @@ impl ParseState {
     ) -> Result<(), ParsingError> {
         loop {
             let corrections = self.run_replay(&req, syntax_set, budget)?;
+            // A line read again replaces what it was read as before, so only
+            // its latest run is handed back.
+            self.flushed_ops
+                .retain(|(line, _)| !corrections.iter().any(|(again, _)| again == line));
             self.flushed_ops.extend(corrections);
             match self.replay_pending.take() {
                 Some(next) => req = next,
@@ -5992,6 +5997,62 @@ contexts:
 
         let mut state = ParseState::new(&syntax_set.syntaxes()[0]);
         ops(&mut state, line, &syntax_set)
+    }
+
+    /// Three cross-line fails on one line each re-read the lines held since
+    /// the branch: what comes back names each line once, with its last reading
+    /// (#655).
+    #[test]
+    fn a_line_read_again_several_times_comes_back_once() {
+        let syntax = SyntaxDefinition::load_from_str(
+            r#"
+name: DedupCrossLine
+scope: source.dup
+contexts:
+  main:
+    - match: 'A'
+      branch_point: bp1
+      branch: [a1, a2]
+  a1:
+    - match: 'B'
+      branch_point: bp2
+      branch: [b1, b2]
+    - match: '(?=FAIL)'
+      fail: bp1
+  a2:
+    - match: '.*'
+      scope: a2.fallback
+      pop: true
+  b1:
+    - match: '\n'
+    - match: '(?=FAIL)'
+      fail: bp2
+    - match: 'XYZ'
+      pop: true
+  b2:
+    - match: '\n'
+    - match: '(?=FAIL)'
+      fail: bp2
+    - match: 'XYZ'
+      pop: true
+"#,
+            true,
+            None,
+        )
+        .unwrap();
+        let ss = link(syntax);
+        let mut state = ParseState::new(&ss.syntaxes()[0]);
+        assert!(state.parse_line("AB\n", &ss).unwrap().replayed.is_empty());
+        assert!(state.parse_line("FOO\n", &ss).unwrap().replayed.is_empty());
+        // `fail: bp2` twice, then `fail: bp1`.
+        let replayed = state.parse_line("FAIL\n", &ss).unwrap().replayed;
+        let lines: Vec<usize> = replayed.iter().map(|(line, _)| *line).collect();
+        assert_eq!(lines, [1, 2], "{replayed:?}");
+        let fallback = Scope::new("a2.fallback").unwrap();
+        assert!(
+            replayed[0].1.iter().any(|(_, op)| *op == ScopeStackOp::Push(fallback)),
+            "line 1 comes back as the last reading, bp1's fallback: {replayed:?}"
+        );
     }
 
     /// A parse can be handed to another thread and its state kept there, on
