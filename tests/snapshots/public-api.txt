@@ -970,6 +970,7 @@ impl core::marker::Unpin for syntect::parsing::ParseScopeError
 impl core::panic::unwind_safe::RefUnwindSafe for syntect::parsing::ParseScopeError
 impl core::panic::unwind_safe::UnwindSafe for syntect::parsing::ParseScopeError
 #[non_exhaustive] pub enum syntect::parsing::ParseSyntaxError
+pub syntect::parsing::ParseSyntaxError::BadClearScopes(alloc::string::String)
 pub syntect::parsing::ParseSyntaxError::BadFileRef
 pub syntect::parsing::ParseSyntaxError::EmptyFile
 pub syntect::parsing::ParseSyntaxError::InvalidScope(syntect::parsing::ParseScopeError)
