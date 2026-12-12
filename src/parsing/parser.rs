@@ -595,6 +595,9 @@ struct Filing {
     slots: Vec<Filed>,
     /// Each slot's match, apart so that the slots a token passes over stay small.
     regions: Vec<Region>,
+    /// The last regex a backreferencing slot was compiled to: the captures it
+    /// reads are its frame's, so the same one is asked for token after token.
+    with_refs: HashMap<usize, Regex>,
 }
 
 const NO_BASE: usize = usize::MAX;
@@ -620,6 +623,25 @@ impl Filing {
                 .resize_with(bases[index] + patterns, Region::new);
         }
         bases[index]
+    }
+
+    /// `pattern` with `captures` substituted, compiled once for as long as
+    /// the slot keeps being asked for the same string.
+    fn with_refs(
+        &mut self,
+        slot: usize,
+        pattern: &MatchPattern,
+        (region, text): &(Region, String),
+    ) -> Regex {
+        let wanted = pattern.regex_str_with_refs(region, text);
+        match self.with_refs.get(&slot) {
+            Some(regex) if regex.regex_str() == wanted => regex.clone(),
+            _ => {
+                let regex = Regex::new_unfiltered(wanted);
+                self.with_refs.insert(slot, regex.clone());
+                regex
+            }
+        }
     }
 }
 
@@ -2146,10 +2168,11 @@ impl ParseState {
         // the line is cut.
         let cut = search_end < line.len();
 
+        let with_refs;
         let (regex, can_cache) = match (match_pat.has_captures, captures) {
             (true, Some(captures)) => {
-                let (region, s) = captures;
-                (&match_pat.regex_with_refs(region, s), false)
+                with_refs = search_cache.entries.with_refs(slot, match_pat, captures);
+                (&with_refs, false)
             }
             _ => (match_pat.regex(), true),
         };
