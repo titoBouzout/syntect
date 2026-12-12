@@ -130,6 +130,9 @@ impl<'a> HighlightLines<'a> {
 
     /// Highlights a line of a file
     ///
+    /// The line keeps its `\n`, as Sublime Text's lines do; only a file's last line may lack one.
+    /// [`LinesWithEndings`](crate::util::LinesWithEndings) splits text that way.
+    ///
     /// The line may be read differently once later lines are seen, and its
     /// ranges are not revised: see [`highlight_line_final`](Self::highlight_line_final).
     ///
