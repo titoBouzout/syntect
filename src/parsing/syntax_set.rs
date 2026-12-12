@@ -4989,21 +4989,22 @@ contexts:
         let mut state = ParseState::new(syntax);
         let ops = state.parse_line("go\n", &ss).unwrap().ops;
 
-        let clear_ops: Vec<_> = ops
-            .iter()
-            .filter_map(|(_, op)| match op {
-                ScopeStackOp::Clear(a) => Some(*a),
-                _ => None,
-            })
-            .collect();
-
-        // Both ctx_a (TopN(1)) and ctx_b (TopN(2)) apply, in push order.
-        assert_eq!(
-            clear_ops,
-            vec![ClearAmount::TopN(1), ClearAmount::TopN(2)],
-            "v2: push [ctx_a(1), ctx_b(2)] should emit Clear(1) then Clear(2); got: {:?}",
-            clear_ops
-        );
+        // Both ctx_a's clear of 1 and ctx_b's of 2 apply, in push order:
+        // ctx_a's takes the syntax's scope, and ctx_b's takes `ctx.a` and the
+        // root under it. The trigger sees that, and so does what follows it.
+        let mut stack = ScopeStack::new();
+        let mut at_trigger = None;
+        for (at, op) in &ops {
+            if *at > 0 && at_trigger.is_none() {
+                at_trigger = Some(stack.clone());
+            }
+            stack.apply(op).unwrap();
+        }
+        let names = |stack: &ScopeStack| {
+            stack.as_slice().iter().map(|s| s.build_string()).collect::<Vec<_>>()
+        };
+        assert_eq!(names(&at_trigger.unwrap()), ["ctx.b"], "v2 trigger: {ops:?}");
+        assert_eq!(names(&stack), ["ctx.b"], "v2 after the trigger: {ops:?}");
 
         // v1 is not the same rule, which this test used to assert: a version 1
         // `push:` of several contexts clears their `clear_scopes` *added up*,

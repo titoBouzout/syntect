@@ -410,9 +410,13 @@ contexts:
         );
     }
 
-    /// And a `clear_scopes` that is for a `meta_content_scope` still waits.
+    /// A later target's `clear_scopes` clears the trigger too, even when what
+    /// it is for is an earlier target's `meta_content_scope`, which the
+    /// trigger does not have: Sublime Text scopes the `:` here
+    /// `source.latesetclear keyword.colon`, and what follows keeps
+    /// `meta.outer` and gets `meta.string`.
     #[test]
-    fn a_set_whose_clear_is_for_a_meta_content_scope_still_waits() {
+    fn a_later_targets_clear_reaches_the_trigger() {
         let set = set_of(&["%YAML 1.2
 ---
 name: LateSetClear
@@ -439,11 +443,9 @@ contexts:
       pop: 1
 "]);
         let at = stack_at(&set, "LateSetClear", "=: hi\n", "keyword.colon");
-        assert!(
-            at.contains("meta.outer"),
-            "the deferred Clear is for `value`'s meta_content_scope, never for \
-             the enclosing meta_scope the trigger sits under: {at}"
-        );
+        assert_eq!(at, "source.latesetclear keyword.colon");
+        let after = stack_at(&set, "LateSetClear", "=: hi\n", "meta.string");
+        assert_eq!(after, "source.latesetclear meta.outer meta.string");
     }
 
     /// A `set` whose target clears scopes clears them — the third of the six
@@ -1846,6 +1848,87 @@ contexts:
         let mcs = "    - meta_content_scope: body.mcs\n";
         let (seen, _) = at("set", "[body, helper, helper]", "1", mcs, "");
         assert_eq!(seen, "source.c grand.mcs outer.mcs trigger");
+    }
+
+    /// Two clearing targets, and pop counts: Sublime Text's answers for the
+    /// trigger of each, and for the text after it.
+    #[test]
+    fn each_target_clears_in_turn_and_a_pop_count_clears_before_it_unwinds() {
+        fn definition(op: &str, pop: usize, targets: &str, parent: &str) -> String {
+            let pop = if pop > 0 { format!("      pop: {pop}\n") } else { String::new() };
+            format!(
+                r#"%YAML 1.2
+---
+name: Turns
+scope: source.c
+version: 2
+contexts:
+  main:
+    - match: '(?=\S)'
+      push: grand
+  grand:
+    - meta_content_scope: grand.mcs
+    - match: 'G'
+      push: outer
+  outer:
+    - meta_content_scope: outer.mcs
+    - match: 'F'
+      push: parent
+  parent:
+{parent}    - match: '\('
+      push: cur
+  cur:
+    - match: ':'
+      scope: trigger
+{pop}      {op}: {targets}
+    - match: '(?=\S)'
+      pop: 1
+  body:
+    - clear_scopes: 1
+    - meta_scope: body.ms
+    - match: '\w+'
+      scope: word
+      pop: 1
+  helper:
+    - match: '(?=\S)'
+      pop: 1
+  mid:
+    - meta_scope: mid.ms
+    - match: '(?=\S)'
+      pop: 1
+  midclr:
+    - clear_scopes: 1
+    - match: '(?=\S)'
+      pop: 1
+"#
+            )
+        }
+        let mcs = "    - meta_content_scope: parent.mcs\n";
+        let ms = "    - meta_scope: parent.ms\n";
+        let cases = [
+            // A later target's clear takes an earlier target's meta_scope first.
+            ("set", 0, "[body, midclr]", mcs, "source.c grand.mcs outer.mcs trigger", Some("source.c grand.mcs outer.mcs body.ms word")),
+            ("set", 0, "[midclr, body]", mcs, "source.c grand.mcs body.ms trigger", Some("source.c grand.mcs body.ms word")),
+            ("set", 0, "[body, helper, midclr]", mcs, "source.c grand.mcs trigger", Some("source.c grand.mcs outer.mcs body.ms word")),
+            // A pop count: the trigger is cleared before the frames come off,
+            // and the multiplier holds.
+            ("set", 2, "body", mcs, "source.c grand.mcs outer.mcs body.ms trigger", Some("source.c grand.mcs body.ms word")),
+            ("set", 2, "[body, helper]", mcs, "source.c grand.mcs body.ms trigger", Some("source.c grand.mcs body.ms word")),
+            ("push", 2, "[body, helper]", mcs, "source.c grand.mcs body.ms trigger", Some("source.c grand.mcs body.ms word")),
+            // A lookahead's trigger keeps the popped frames' meta_content_scope
+            // and loses their meta_scope.
+            ("push", 2, "mid", mcs, "source.c grand.mcs outer.mcs parent.mcs mid.ms trigger", None),
+            ("push", 2, "mid", ms, "source.c grand.mcs outer.mcs mid.ms trigger", None),
+            ("push", 2, "[body, helper]", ms, "source.c body.ms trigger", Some("source.c grand.mcs body.ms word")),
+        ];
+        for (op, pop, targets, parent, trigger, after) in cases {
+            let set = set_of(&[&definition(op, pop, targets, parent)]);
+            let what = format!("{op}: {targets}, pop: {pop}, parent {parent:?}");
+            assert_eq!(stack_at(&set, "Turns", "GF(:foo\n", "trigger"), trigger, "{what}");
+            if let Some(after) = after {
+                assert_eq!(stack_at(&set, "Turns", "GF(:foo\n", "word"), after, "{what}: after");
+            }
+        }
     }
 
     /// The trigger of a `pop: N + set:` whose target clears sees the unwound
