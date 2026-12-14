@@ -51,6 +51,7 @@
 - Read `unIndentedLinePattern`, `indentSquareBrackets`, `preserveIndent` and `indentOnPaste` from `.tmPreferences` [#705]
 - Refuse at load what used to panic later: a `first_line_match` that does not compile, an `extends` child whose regexes do not compile, and a refused `extends` (as [#564] asked) [#705]
 - Skip a regex search when the literals every match must begin with are not on the line [#705]
+- A pattern whose every match holds a literal after characters that cannot include it, such as `(?=\w+\s*=\s*function)`, is tried only in the run of those characters before each place the literal is
 - Parse long lines in linear time, and add `ParseState::parse_line_pausable` to parse a line a slice at a time [#705]
 - `ParseState::parse_line_pausable` hands its `pause` how far the line is settled, and `ParseState::paused_line` gives the ops of that part, so a caller can colour a long line only as far as it is shown
 - Add `dumps::dump_uncompressed_to_writer` [#705]
