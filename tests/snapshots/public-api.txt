@@ -1146,9 +1146,10 @@ pub fn syntect::parsing::ParseState::is_equivalent_to(&self, other: &syntect::pa
 pub fn syntect::parsing::ParseState::is_speculative(&self) -> bool
 pub fn syntect::parsing::ParseState::new(syntax: &syntect::parsing::SyntaxReference) -> syntect::parsing::ParseState
 pub fn syntect::parsing::ParseState::parse_line(&mut self, line: &str, syntax_set: &syntect::parsing::SyntaxSet) -> core::result::Result<syntect::parsing::ParseLineOutput, syntect::parsing::ParsingError>
-pub fn syntect::parsing::ParseState::parse_line_pausable(&mut self, line: &str, syntax_set: &syntect::parsing::SyntaxSet, pause: &mut dyn core::ops::function::FnMut() -> bool) -> core::result::Result<core::option::Option<syntect::parsing::ParseLineOutput>, syntect::parsing::ParsingError>
+pub fn syntect::parsing::ParseState::parse_line_pausable(&mut self, line: &str, syntax_set: &syntect::parsing::SyntaxSet, pause: &mut dyn core::ops::function::FnMut(usize) -> bool) -> core::result::Result<core::option::Option<syntect::parsing::ParseLineOutput>, syntect::parsing::ParsingError>
 pub fn syntect::parsing::ParseState::parse_line_with_limit(&mut self, line: &str, syntax_set: &syntect::parsing::SyntaxSet, limit: core::option::Option<core::num::nonzero::NonZeroUsize>) -> core::result::Result<syntect::parsing::ParseLineOutput, syntect::parsing::ParsingError>
 pub fn syntect::parsing::ParseState::parse_line_with_timeout(&mut self, line: &str, syntax_set: &syntect::parsing::SyntaxSet, timeout: core::time::Duration) -> core::result::Result<syntect::parsing::ParseLineOutput, syntect::parsing::ParsingError>
+pub fn syntect::parsing::ParseState::paused_line(&self) -> core::option::Option<(usize, &[(usize, syntect::parsing::ScopeStackOp)])>
 impl core::clone::Clone for syntect::parsing::ParseState
 pub fn syntect::parsing::ParseState::clone(&self) -> syntect::parsing::ParseState
 impl core::cmp::Eq for syntect::parsing::ParseState
