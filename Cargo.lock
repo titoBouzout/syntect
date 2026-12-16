@@ -332,8 +332,6 @@ dependencies = [
  "aho-corasick",
  "bitflags",
  "memchr",
- "regex-automata",
- "regex-syntax",
  "smallvec",
 ]
 
