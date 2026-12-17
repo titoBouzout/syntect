@@ -238,7 +238,10 @@ impl core::panic::unwind_safe::UnwindSafe for syntect::highlighting::Color
 pub struct syntect::highlighting::FontStyle
 impl syntect::highlighting::FontStyle
 pub const syntect::highlighting::FontStyle::BOLD: Self
+pub const syntect::highlighting::FontStyle::GLOW: Self
 pub const syntect::highlighting::FontStyle::ITALIC: Self
+pub const syntect::highlighting::FontStyle::SQUIGGLY_UNDERLINE: Self
+pub const syntect::highlighting::FontStyle::STIPPLED_UNDERLINE: Self
 pub const syntect::highlighting::FontStyle::UNDERLINE: Self
 pub const fn syntect::highlighting::FontStyle::all() -> Self
 pub const fn syntect::highlighting::FontStyle::bits(&self) -> u8
@@ -444,9 +447,9 @@ impl core::marker::Unpin for syntect::highlighting::ScopeSelectors
 impl core::panic::unwind_safe::RefUnwindSafe for syntect::highlighting::ScopeSelectors
 impl core::panic::unwind_safe::UnwindSafe for syntect::highlighting::ScopeSelectors
 pub struct syntect::highlighting::ScoredStyle
-pub syntect::highlighting::ScoredStyle::background: (syntect::parsing::MatchPower, syntect::highlighting::Color)
-pub syntect::highlighting::ScoredStyle::font_style: (syntect::parsing::MatchPower, syntect::highlighting::FontStyle)
-pub syntect::highlighting::ScoredStyle::foreground: (syntect::parsing::MatchPower, syntect::highlighting::Color)
+pub syntect::highlighting::ScoredStyle::background: (syntect::parsing::MatchPower, u32, syntect::highlighting::Color)
+pub syntect::highlighting::ScoredStyle::font_style: (syntect::parsing::MatchPower, u32, syntect::highlighting::FontStyle)
+pub syntect::highlighting::ScoredStyle::foreground: (syntect::parsing::MatchPower, u32, syntect::highlighting::Color)
 impl core::clone::Clone for syntect::highlighting::ScoredStyle
 pub fn syntect::highlighting::ScoredStyle::clone(&self) -> syntect::highlighting::ScoredStyle
 impl core::cmp::Eq for syntect::highlighting::ScoredStyle
@@ -461,6 +464,22 @@ impl core::marker::Sync for syntect::highlighting::ScoredStyle
 impl core::marker::Unpin for syntect::highlighting::ScoredStyle
 impl core::panic::unwind_safe::RefUnwindSafe for syntect::highlighting::ScoredStyle
 impl core::panic::unwind_safe::UnwindSafe for syntect::highlighting::ScoredStyle
+pub struct syntect::highlighting::SelectorIndex<T>
+impl<T: core::marker::Copy> syntect::highlighting::SelectorIndex<T>
+pub fn syntect::highlighting::SelectorIndex<T>::matching(&self, stack: &[syntect::parsing::Scope]) -> alloc::vec::Vec<(syntect::parsing::MatchPower, usize)>
+pub fn syntect::highlighting::SelectorIndex<T>::new<'a>(rules: impl core::iter::traits::collect::IntoIterator<Item = (&'a syntect::highlighting::ScopeSelectors, T)>) -> syntect::highlighting::SelectorIndex<T>
+impl<T: core::clone::Clone> core::clone::Clone for syntect::highlighting::SelectorIndex<T>
+pub fn syntect::highlighting::SelectorIndex<T>::clone(&self) -> syntect::highlighting::SelectorIndex<T>
+impl<T: core::fmt::Debug> core::fmt::Debug for syntect::highlighting::SelectorIndex<T>
+pub fn syntect::highlighting::SelectorIndex<T>::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl<T> core::default::Default for syntect::highlighting::SelectorIndex<T>
+pub fn syntect::highlighting::SelectorIndex<T>::default() -> Self
+impl<T> core::marker::Freeze for syntect::highlighting::SelectorIndex<T>
+impl<T> core::marker::Send for syntect::highlighting::SelectorIndex<T> where T: core::marker::Send
+impl<T> core::marker::Sync for syntect::highlighting::SelectorIndex<T> where T: core::marker::Sync
+impl<T> core::marker::Unpin for syntect::highlighting::SelectorIndex<T> where T: core::marker::Unpin
+impl<T> core::panic::unwind_safe::RefUnwindSafe for syntect::highlighting::SelectorIndex<T> where T: core::panic::unwind_safe::RefUnwindSafe
+impl<T> core::panic::unwind_safe::UnwindSafe for syntect::highlighting::SelectorIndex<T> where T: core::panic::unwind_safe::UnwindSafe
 pub struct syntect::highlighting::Style
 pub syntect::highlighting::Style::background: syntect::highlighting::Color
 pub syntect::highlighting::Style::font_style: syntect::highlighting::FontStyle
@@ -522,6 +541,7 @@ pub syntect::highlighting::Theme::author: core::option::Option<alloc::string::St
 pub syntect::highlighting::Theme::name: core::option::Option<alloc::string::String>
 pub syntect::highlighting::Theme::scopes: alloc::vec::Vec<syntect::highlighting::ThemeItem>
 pub syntect::highlighting::Theme::settings: syntect::highlighting::ThemeSettings
+pub syntect::highlighting::Theme::warnings: alloc::vec::Vec<alloc::string::String>
 impl core::clone::Clone for syntect::highlighting::Theme
 pub fn syntect::highlighting::Theme::clone(&self) -> syntect::highlighting::Theme
 impl core::cmp::PartialEq for syntect::highlighting::Theme
@@ -543,6 +563,7 @@ impl core::panic::unwind_safe::RefUnwindSafe for syntect::highlighting::Theme
 impl core::panic::unwind_safe::UnwindSafe for syntect::highlighting::Theme
 pub struct syntect::highlighting::ThemeItem
 pub syntect::highlighting::ThemeItem::scope: syntect::highlighting::ScopeSelectors
+pub syntect::highlighting::ThemeItem::selection_foreground: core::option::Option<syntect::highlighting::Color>
 pub syntect::highlighting::ThemeItem::style: syntect::highlighting::StyleModifier
 impl core::clone::Clone for syntect::highlighting::ThemeItem
 pub fn syntect::highlighting::ThemeItem::clone(&self) -> syntect::highlighting::ThemeItem
