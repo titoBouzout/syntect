@@ -1124,6 +1124,29 @@ impl core::marker::Sync for syntect::parsing::ScopeStackOp
 impl core::marker::Unpin for syntect::parsing::ScopeStackOp
 impl core::panic::unwind_safe::RefUnwindSafe for syntect::parsing::ScopeStackOp
 impl core::panic::unwind_safe::UnwindSafe for syntect::parsing::ScopeStackOp
+pub struct syntect::parsing::LineOps
+impl syntect::parsing::LineOps
+pub fn syntect::parsing::LineOps::into_vec(self) -> alloc::vec::Vec<(usize, syntect::parsing::ScopeStackOp)>
+pub fn syntect::parsing::LineOps::is_empty(&self) -> bool
+pub fn syntect::parsing::LineOps::iter(&self) -> impl core::iter::traits::iterator::Iterator<Item = (usize, syntect::parsing::ScopeStackOp)> + core::clone::Clone + '_
+pub fn syntect::parsing::LineOps::len(&self) -> usize
+impl core::clone::Clone for syntect::parsing::LineOps
+pub fn syntect::parsing::LineOps::clone(&self) -> syntect::parsing::LineOps
+impl core::cmp::Eq for syntect::parsing::LineOps
+impl core::cmp::PartialEq for syntect::parsing::LineOps
+pub fn syntect::parsing::LineOps::eq(&self, other: &syntect::parsing::LineOps) -> bool
+impl core::convert::From<alloc::vec::Vec<(usize, syntect::parsing::ScopeStackOp)>> for syntect::parsing::LineOps
+pub fn syntect::parsing::LineOps::from(rest: alloc::vec::Vec<(usize, syntect::parsing::ScopeStackOp)>) -> syntect::parsing::LineOps
+impl core::default::Default for syntect::parsing::LineOps
+pub fn syntect::parsing::LineOps::default() -> syntect::parsing::LineOps
+impl core::fmt::Debug for syntect::parsing::LineOps
+pub fn syntect::parsing::LineOps::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Freeze for syntect::parsing::LineOps
+impl core::marker::Send for syntect::parsing::LineOps
+impl core::marker::Sync for syntect::parsing::LineOps
+impl core::marker::Unpin for syntect::parsing::LineOps
+impl core::panic::unwind_safe::RefUnwindSafe for syntect::parsing::LineOps
+impl core::panic::unwind_safe::UnwindSafe for syntect::parsing::LineOps
 pub struct syntect::parsing::MatchPower(pub f64)
 impl core::clone::Clone for syntect::parsing::MatchPower
 pub fn syntect::parsing::MatchPower::clone(&self) -> syntect::parsing::MatchPower
@@ -1144,12 +1167,32 @@ impl core::marker::Sync for syntect::parsing::MatchPower
 impl core::marker::Unpin for syntect::parsing::MatchPower
 impl core::panic::unwind_safe::RefUnwindSafe for syntect::parsing::MatchPower
 impl core::panic::unwind_safe::UnwindSafe for syntect::parsing::MatchPower
+pub struct syntect::parsing::PackedLineOutput
+pub syntect::parsing::PackedLineOutput::ops: syntect::parsing::LineOps
+pub syntect::parsing::PackedLineOutput::replayed: alloc::vec::Vec<(usize, alloc::vec::Vec<(usize, syntect::parsing::ScopeStackOp)>)>
+pub syntect::parsing::PackedLineOutput::warnings: alloc::vec::Vec<alloc::string::String>
+impl core::clone::Clone for syntect::parsing::PackedLineOutput
+pub fn syntect::parsing::PackedLineOutput::clone(&self) -> syntect::parsing::PackedLineOutput
+impl core::convert::From<syntect::parsing::PackedLineOutput> for syntect::parsing::ParseLineOutput
+pub fn syntect::parsing::ParseLineOutput::from(output: syntect::parsing::PackedLineOutput) -> syntect::parsing::ParseLineOutput
+impl core::default::Default for syntect::parsing::PackedLineOutput
+pub fn syntect::parsing::PackedLineOutput::default() -> syntect::parsing::PackedLineOutput
+impl core::fmt::Debug for syntect::parsing::PackedLineOutput
+pub fn syntect::parsing::PackedLineOutput::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Freeze for syntect::parsing::PackedLineOutput
+impl core::marker::Send for syntect::parsing::PackedLineOutput
+impl core::marker::Sync for syntect::parsing::PackedLineOutput
+impl core::marker::Unpin for syntect::parsing::PackedLineOutput
+impl core::panic::unwind_safe::RefUnwindSafe for syntect::parsing::PackedLineOutput
+impl core::panic::unwind_safe::UnwindSafe for syntect::parsing::PackedLineOutput
 pub struct syntect::parsing::ParseLineOutput
 pub syntect::parsing::ParseLineOutput::ops: alloc::vec::Vec<(usize, syntect::parsing::ScopeStackOp)>
 pub syntect::parsing::ParseLineOutput::replayed: alloc::vec::Vec<(usize, alloc::vec::Vec<(usize, syntect::parsing::ScopeStackOp)>)>
 pub syntect::parsing::ParseLineOutput::warnings: alloc::vec::Vec<alloc::string::String>
 impl core::clone::Clone for syntect::parsing::ParseLineOutput
 pub fn syntect::parsing::ParseLineOutput::clone(&self) -> syntect::parsing::ParseLineOutput
+impl core::convert::From<syntect::parsing::PackedLineOutput> for syntect::parsing::ParseLineOutput
+pub fn syntect::parsing::ParseLineOutput::from(output: syntect::parsing::PackedLineOutput) -> syntect::parsing::ParseLineOutput
 impl core::default::Default for syntect::parsing::ParseLineOutput
 pub fn syntect::parsing::ParseLineOutput::default() -> syntect::parsing::ParseLineOutput
 impl core::fmt::Debug for syntect::parsing::ParseLineOutput
@@ -1167,10 +1210,11 @@ pub fn syntect::parsing::ParseState::is_equivalent_to(&self, other: &syntect::pa
 pub fn syntect::parsing::ParseState::is_speculative(&self) -> bool
 pub fn syntect::parsing::ParseState::new(syntax: &syntect::parsing::SyntaxReference) -> syntect::parsing::ParseState
 pub fn syntect::parsing::ParseState::parse_line(&mut self, line: &str, syntax_set: &syntect::parsing::SyntaxSet) -> core::result::Result<syntect::parsing::ParseLineOutput, syntect::parsing::ParsingError>
+pub fn syntect::parsing::ParseState::parse_line_packed(&mut self, line: &str, syntax_set: &syntect::parsing::SyntaxSet, pause: &mut dyn core::ops::function::FnMut(usize) -> bool) -> core::result::Result<core::option::Option<syntect::parsing::PackedLineOutput>, syntect::parsing::ParsingError>
 pub fn syntect::parsing::ParseState::parse_line_pausable(&mut self, line: &str, syntax_set: &syntect::parsing::SyntaxSet, pause: &mut dyn core::ops::function::FnMut(usize) -> bool) -> core::result::Result<core::option::Option<syntect::parsing::ParseLineOutput>, syntect::parsing::ParsingError>
 pub fn syntect::parsing::ParseState::parse_line_with_limit(&mut self, line: &str, syntax_set: &syntect::parsing::SyntaxSet, limit: core::option::Option<core::num::nonzero::NonZeroUsize>) -> core::result::Result<syntect::parsing::ParseLineOutput, syntect::parsing::ParsingError>
 pub fn syntect::parsing::ParseState::parse_line_with_timeout(&mut self, line: &str, syntax_set: &syntect::parsing::SyntaxSet, timeout: core::time::Duration) -> core::result::Result<syntect::parsing::ParseLineOutput, syntect::parsing::ParsingError>
-pub fn syntect::parsing::ParseState::paused_line(&self) -> core::option::Option<(usize, &[(usize, syntect::parsing::ScopeStackOp)])>
+pub fn syntect::parsing::ParseState::paused_line(&self) -> core::option::Option<(usize, impl core::iter::traits::iterator::Iterator<Item = (usize, syntect::parsing::ScopeStackOp)> + core::clone::Clone + '_)>
 impl core::clone::Clone for syntect::parsing::ParseState
 pub fn syntect::parsing::ParseState::clone(&self) -> syntect::parsing::ParseState
 impl core::cmp::Eq for syntect::parsing::ParseState

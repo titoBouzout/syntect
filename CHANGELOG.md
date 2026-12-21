@@ -57,6 +57,7 @@
 - A pattern whose every match holds a literal after characters that cannot include it, such as `(?=\w+\s*=\s*function)`, is tried only in the run of those characters before each place the literal is
 - Parse long lines in linear time, and add `ParseState::parse_line_pausable` to parse a line a slice at a time [#705]
 - `ParseState::parse_line_pausable` hands its `pause` how far the line is settled, and `ParseState::paused_line` gives the ops of that part, so a caller can colour a long line only as far as it is shown
+- `ParseState::parse_line_packed` is `parse_line_pausable` with the ops packed (`LineOps`): a line of a megabyte comes to a million of them, at thirty-two bytes each as a list
 - Add `dumps::dump_uncompressed_to_writer` [#705]
 - Load the syntax set faster: lazy contexts are read as bytes ([#719]) and the search cache hashes a pointer with one multiply ([#720]) [#705]
 - `syntest`: an assertion past the end of a line applies to the next line ([#175], [#654]), only a line that is nothing but an assertion is one ([#674]), and the tail of a shebang header is the closing testtoken ([#678]) [#705]
