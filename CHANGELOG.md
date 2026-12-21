@@ -36,6 +36,17 @@
 - `Theme` gains `warnings`, and `ThemeItem` gains `selection_foreground`; the theme dump format changed
 - `MetadataItems` gains `line_comment_disables_indent`; the metadata dump format changed
 
+### Fixes
+
+- A pattern was skipped on lines it matches where the literal prefilter read it more narrowly than the engine: a class with `--` or `~~` (`[+--]`), a POSIX class matching past ASCII (`[[:space:]]`), and an optional start in front of a lookaround (`(?:0x)?(?<!\w)\d+`)
+- `Regex::is_match` matches at the start of the text with every engine, as it did with Oniguruma; with the others an indentation rule such as Go's `\s*\)` was true of any line holding a `)`
+- A theme rule with a `fontStyle` word or a colour that does not read keeps the rest of its style, as in Sublime Text
+- `css_for_theme_with_class_style` leaves out a rule no CSS selector can stand for, which used to break the rules round it, and writes a colour's alpha
+- Metadata merged into a built set through `into_builder` adds to what the set says of a scope rather than replacing it, and what of a `.tmPreferences` cannot be read is in `warnings()` rather than on stderr
+- `find_syntax_by_first_line` passes over a pattern the engine cannot compile rather than panicking, and `find_syntax_for_file` reads a first line that is not UTF-8
+- A panic inside `with_scope_repo` no longer makes every later use of a scope panic
+- `as_latex_escaped` of no runs is empty rather than a lone `}`
+
 ### Improvements
 
 - Implement sublime-syntax Build 4075 features: `extends` (single and multiple inheritance), `meta_prepend`/`meta_append`, `apply_prototype`, `version: 2`, and `first_line_match` variable resolution [#610] [#612]
@@ -72,7 +83,12 @@
 - The search cache files each context's patterns side by side rather than hashing every pattern, passes over a pattern whose last answer cannot beat the best match so far without reading it, and lends the best match out of the cache rather than copying each candidate's region ([#718])
 - A search an `embed`'s `escape` cut short is cached, under the cut it was made in: minified HTML with inline scripts parses about a quarter faster
 - A pattern with backreferences is compiled once while the captures it refers to stay the same, not once per token
-- A pattern that is only a literal, such as `\(`, `;` or `(?=\))`, is answered by its prefilter without running the engine, with Ferroni and fancy-regex; Oniguruma's region cannot be written from outside, so `regex-onig` still asks the engine
+- A pattern that is only a literal, such as `\(`, `;` or `(?=\))`, is answered by its prefilter without running the engine
+- So are the empty pattern and a lookahead for one character of a class, such as the `(?=\S)` most contexts of Sublime's definitions end on, up to a line's first character past ASCII
+- What characters a line holds is worked out once, and a pattern whose every match needs one it does not have is passed over without being read: parsing takes about a fifth fewer cycles
+- A highlighter asks a theme's selectors of more than one scope again only when a scope one of them names is pushed: highlighting with Solarized takes a third of the time
+- `SyntaxDefinition::load_from_str` no longer holds the scope repository while it compiles patterns, so definitions load in parallel
+- The lines kept for a `fail` to read again are those since the oldest branch still open, not since there was last none; `HighlightLines::highlight_line_final` hands lines back as soon
 - A run of patterns looks its context up only when one of them has to be read, and a version 2 `push`, `set` or `branch` builds no throwaway list or pattern
 - Ferroni is built without its default `dfa-prefilter`, which only its `RegSet` and scanner read, so the automata it builds there are not compiled in
 - Of two theme rules that score the same, the later wins in `Highlighter`, as it already did in `style_mod_for_stack` and as Sublime Text does: the first won when both were one scope, and a one-scope rule beat a selector with an exclusion whichever came later
