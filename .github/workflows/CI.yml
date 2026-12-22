@@ -30,9 +30,8 @@ jobs:
         # Must run before `cargo check` until we use Rust 1.52
         # See https://github.com/rust-lang/rust-clippy/issues/4612
         cargo clippy --all-targets --all-features -- \
-          --allow clippy::unknown_clippy_lints \
           --allow clippy::unnecessary_cast \
-          --allow clippy::block_in_if_condition_stmt
+          --allow clippy::blocks_in_conditions
         # Prevent regressions of https://github.com/trishume/syntect/issues/98
         cargo clippy --all-features --lib -- --deny clippy::panic
         # Every public function that returns a Result says when it fails (#440)
