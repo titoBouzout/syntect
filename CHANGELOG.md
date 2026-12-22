@@ -51,6 +51,12 @@
 - An inline context of a parent is no longer replaced by the child's where a context is prepended or appended to
 - `Packages/A/B.sublime-syntax` in a `push`, `set`, `embed` or `include` finds that file, whatever its `name`, and `ContextReference::File`'s `name` is the path as written
 - What is embedded and pops before its `escape` leaves nothing to match until that, rather than the rules of what embeds it
+- A branch point that runs out keeps the scopes of what it matched, and may match again right after it; one that failed while an earlier line was read again left the scopes of the alternative given up on for the rest of the file
+- Lines are read again at most a few hundred times for one line: a definition whose replays asked for more replays never ended, and took all memory
+- A `pop` with a `push`, `embed` or `branch`, or `pop: 2` with a `set`, out of a context with `clear_scopes` no longer takes a scope of the context under it, the file's own included
+- `pop: 0` takes no scopes away
+- A syntax added through `SyntaxSet::into_builder` that extends several, or a hidden base with patterns only its child completes, gets what one build of them all gives it
+- The prefilter reads `[]-k]` and `[\--x]` as the engine does, and a search that ends before the text does finds nothing starting there
 - `pop: N` past the bottom of the stack leaves the file's scope; with an `embed` it panicked
 - `main` named by a rule of a syntax entered from another brings that syntax's scope, and a file's first `main` keeps its `meta_scope`
 - The trigger of a version 1 `pop: N` with a `push` keeps the `meta_content_scope` it is in, and a version 1 escape in a file's `main` the file's scope

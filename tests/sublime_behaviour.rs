@@ -3216,4 +3216,91 @@ contexts:
             );
         }
     }
+
+    /// Each replay here opens the branch point the next one fails, for ever.
+    #[test]
+    fn replays_that_ask_for_replays_end() {
+        let set = set_of(&["name: L\nscope: source.l\ncontexts:\n  main:\n    - match: b\n      fail: p\n    - match: '(?=e)'\n      pop: 2\n      push: c\n  c:\n    - match: '(?=e)'\n      pop: 1\n      branch_point: p\n      branch: ['scope:source.l', c]\n"]);
+        let mut state = ParseState::new(set.find_syntax_by_name("L").unwrap());
+        state.parse_line("e\n", &set).unwrap();
+        let warnings = state.parse_line("b\n", &set).unwrap().warnings;
+        assert!(
+            warnings.iter().any(|one| one.contains("given up on")),
+            "{warnings:?}"
+        );
+        assert_eq!(
+            state.parse_line("b\n", &set).unwrap().warnings,
+            Vec::<String>::new()
+        );
+    }
+
+    /// Sublime Text refuses it. Here the rule colours, and takes nothing away.
+    #[test]
+    fn a_pop_of_none_leaves_the_stack() {
+        let set = set_of(&["name: P\nscope: source.p\ncontexts:\n  main:\n    - match: '\\('\n      push: c\n  c:\n    - meta_scope: m.s\n    - meta_content_scope: m.c\n    - match: a\n      scope: k.a\n      pop: 0\n    - match: '\\)'\n      pop: 1\n"]);
+        let columns = rows_at(&set, "P", "(a a)b", 0);
+        assert_eq!(columns[1], "source.p m.s m.c k.a");
+        assert_eq!(columns[3], "source.p m.s m.c k.a");
+        assert_eq!(columns[5], "source.p");
+    }
+
+    /// A set taken apart to add a syntax to it, which is how an editor adds a
+    /// user's to its own, gives that syntax what one build of them all does.
+    #[test]
+    fn what_a_later_syntax_extends_is_what_one_build_gives_it() {
+        let of = |name: &str, rest: &str| {
+            format!(
+                "name: {name}\nscope: source.{}\n{rest}",
+                name.to_lowercase()
+            )
+        };
+        let base = of("Base", "contexts:\n  main:\n    - include: k\n    - include: l\n  k:\n    - match: a\n      scope: base.a\n  l:\n    - match: b\n      scope: base.b\n      push:\n        - match: z\n          scope: base.z\n          pop: 1\n");
+        let one = of("One", "extends: Base.sublime-syntax\ncontexts:\n  l:\n    - meta_prepend: true\n    - match: c\n      scope: one.c\n      push:\n        - match: z\n          scope: one.z\n          pop: 1\n");
+        let two = of("Two", "extends: Base.sublime-syntax\nvariables: {v: x}\ncontexts:\n  k:\n    - match: a\n      scope: two.a\n  l:\n    - meta_append: true\n    - match: d\n      scope: two.d\n");
+        let child = of("Child", "extends: [One.sublime-syntax, Two.sublime-syntax]\ncontexts:\n  k:\n    - meta_append: true\n    - match: '{{v}}'\n      scope: child.v\n");
+        // Its pattern is whole only with what the child defines.
+        let hidden = of("Hidden", "hidden: true\ncontexts:\n  main:\n    - match: '{{open}}a'\n      scope: hidden.a\n    - match: '({{open}}'\n      scope: hidden.b\n");
+        let whole = of(
+            "Whole",
+            "extends: Hidden.sublime-syntax\nvariables: {open: 'b)'}\n",
+        );
+        let text = "a bz cz d x";
+        let wanted = ["child base.z one.c one.z two.a two.d child.v"];
+        let all = [&base, &one, &two, &hidden, &child, &whole].map(String::as_str);
+        let at_once = set_of(&all);
+        for built in 1..all.len() {
+            let mut builder = set_of(&all[..built]).into_builder();
+            for yaml in &all[built..] {
+                builder.add(SyntaxDefinition::load_from_str(yaml, None).unwrap());
+            }
+            let set = builder.build();
+            for (name, text) in [("Child", text), ("Two", text), ("Whole", "b ba")] {
+                let columns = rows_at(&set, name, text, 0);
+                assert_eq!(
+                    columns,
+                    rows_at(&at_once, name, text, 0),
+                    "{name}, {built} built first"
+                );
+            }
+        }
+        let columns = rows_at(&at_once, "Child", text, 0).join(" ");
+        for scope in wanted[0].split(' ').skip(1) {
+            assert!(columns.contains(scope), "{scope} in {columns}");
+        }
+        assert!(rows_at(&at_once, "Whole", "b", 0)[0].ends_with("hidden.b"));
+    }
+
+    /// A rule that enters `main` from the prototype, in a set as it was built
+    /// and in one built again from it.
+    #[test]
+    fn main_out_of_a_prototype_is_the_same_built_again() {
+        let yaml = "name: P\nscope: source.p\ncontexts:\n  prototype:\n    - match: '#'\n      scope: hash\n    - match: '\\{'\n      scope: k.o\n      push: main\n  main:\n    - match: '\\}'\n      pop: 1\n";
+        let user = "name: U\nscope: source.u\ncontexts:\n  main:\n    - match: a\n      push: scope:source.p\n";
+        let set = set_of(&[yaml]);
+        let mut builder = set.clone().into_builder();
+        builder.add(SyntaxDefinition::load_from_str(user, None).unwrap());
+        let columns = rows_at(&set, "P", "{#}#", 0);
+        assert!(columns[1].ends_with("hash"), "{columns:?}");
+        assert_eq!(rows_at(&builder.build(), "P", "{#}#", 0), columns);
+    }
 }

@@ -106,9 +106,10 @@ The error enums are `#[non_exhaustive]` and gained variants:
 TimeLimitExceeded}`, `ParseSyntaxError::VariableCycle` and
 `ParseThemeError::{IncorrectCornerStyle, IncorrectPixels}`.
 
-Definitions that loaded before can now be refused at load, as Sublime Text
-refuses them: a variable that expands to itself, a `push: [[]]`, or a
-`first_line_match` that does not compile.
+`SyntaxDefinition::load_from_str` refuses more than it did: a variable that
+expands to itself, and a `first_line_match` that does not compile. Loading a
+folder leaves the rule out and says so in `warnings()`. A `push: [[]]` is refused
+by both.
 
 `ContextReference::File`'s `name` holds the path as the definition has it,
 `Packages/CSS/CSS.sublime-syntax`, where it held `CSS`. Dumps have to be made
