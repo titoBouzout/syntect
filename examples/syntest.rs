@@ -36,29 +36,21 @@ pub enum SyntaxTestHeaderError {
 pub enum SyntaxTestFileResult {
     FailedAssertions(usize, usize),
     Success(usize),
-    /// File declares a non-scope Sublime test variant (reindent,
-    /// reindent-unchanged, partial-symbols, …) — captured as the
-    /// modifier between `SYNTAX TEST` and the quoted syntax file.
-    /// syntect doesn't implement those test kinds, so the file is
-    /// skipped without contributing to failures or exit status.
-    Skipped(String),
 }
 
 // The header-line shape Sublime Text accepts is:
-//   <testtoken_start> SYNTAX TEST [<modifier>] "<syntax_file>" [<testtoken_end> [<free-form tail>]]
+//   <testtoken_start> SYNTAX TEST [<option> …] "<syntax_file>" [<testtoken_end> [<free-form tail>]]
 //
 // * `testtoken_start` is the line's comment marker (e.g. `//`, `#`,
 //   `/*`, `<!--`, `T:` for MultiMarkdown). Matched lazily so
 //   zero-whitespace separators like `T:SYNTAX TEST …` work; without
 //   laziness a greedy `\S+` would swallow `T:SYNTAX` and never find
 //   the literal `SYNTAX`.
-// * Optional `modifier` (`reindent`, `reindent-unchanged`,
-//   `partial-symbols`, future variants) sits between `SYNTAX TEST`
-//   and the quoted path. Capturing is unrestricted — any non-quote
-//   non-whitespace token counts — so we don't need to track
-//   Sublime's evolving modifier list here. A present modifier is
-//   the signal that the file is not a scope test (see
-//   `SyntaxTestFileResult::Skipped`).
+// * Any number of options (`reindent`, `reindent-unchanged`,
+//   `partial-symbols`) sit between `SYNTAX TEST` and the quoted path. Each
+//   asks Sublime Text for a check of another kind, which is not made here,
+//   and takes nothing away: asked of it, a file with one or two of them has
+//   its scope assertions run, and counted, like any other's.
 // * `testtoken_end` is the matching closing comment marker for
 //   block-comment syntaxes (`*/`, `-->`, `%>`, `}}`, …) — and it is
 //   **everything after the quoted path**, whatever it looks like.
@@ -76,7 +68,7 @@ pub static SYNTAX_TEST_HEADER_PATTERN: LazyLock<Regex> = LazyLock::new(|| {
         r#"(?xm)
         ^(?P<testtoken_start>\s*\S+?)
         \s*SYNTAX\sTEST\s+
-        (?:(?P<modifier>[^\s"]+)\s+)?
+        (?P<options>(?:[^\s"]+\s+)*)
         "(?P<syntax_file>[^"]+)"
         (?:\s+(?P<testtoken_end>\S.*?))?
         \s*$
@@ -422,12 +414,9 @@ fn test_file(
     let testtoken_end = captures.name("testtoken_end").map(|c| c.as_str());
     let syntax_file = captures.name("syntax_file").unwrap().as_str();
 
-    // Non-scope Sublime test variants (reindent, reindent-unchanged,
-    // partial-symbols, …) carry a modifier between `SYNTAX TEST` and
-    // the quoted syntax file. syntect doesn't implement those kinds
-    // of tests, so bow out before touching the parser.
-    if let Some(modifier) = captures.name("modifier").map(|c| c.as_str()) {
-        return Ok(SyntaxTestFileResult::Skipped(modifier.to_owned()));
+    let options = captures.name("options").map_or("", |c| c.as_str().trim());
+    if !options.is_empty() && !out_opts.summary {
+        println!("Only the scope assertions are checked, and not: {options}");
     }
 
     // find the relevant syntax definition to parse the file with - case is important!
@@ -816,11 +805,6 @@ fn report_file_result(
             Err(SyntaxTestHeaderError::SyntaxDefinitionNotFound) => {
                 println!("FAILED {}: syntax definition not found", path.display());
             }
-            // Skipped files (non-scope variants like reindent /
-            // partial-symbols) don't contribute to the baseline:
-            // silent in summary mode so `known_syntest_failures.txt`
-            // stays focused on actual scope-test failures.
-            Ok(SyntaxTestFileResult::Skipped(_)) => {}
             Ok(SyntaxTestFileResult::Success(_)) => {}
         }
     } else {

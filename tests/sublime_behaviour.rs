@@ -2898,28 +2898,146 @@ contexts:
         );
     }
 
-    /// "the highlighting engine will not rewind more than 128 lines when a fail
-    /// occurs" — and it is exactly 128.
+    /// A version 1 guest leaving its `main` by a `set`, where a version 2 host's
+    /// `embed_scope` stands in for its file scope: that scope was never pushed,
+    /// and taking it off took the atom under it, the root one in the end. Ruby's
+    /// `__END__` in Rails HTML is the file. The columns are Sublime Text's.
     #[test]
-    fn the_rewind_bound_is_the_documented_128_lines() {
+    fn a_guest_set_over_its_main_takes_off_only_what_was_pushed() {
+        const GUEST: &str = r"%YAML 1.2
+---
+name: Guest
+scope: source.guest
+contexts:
+  main:
+    - match: 'd'
+      scope: k.d
+      set: sub
+    - match: 'e'
+      scope: k.e
+      push: deep
+    - match: '\w'
+      scope: k.w
+  sub:
+    - meta_scope: g.sub
+    - match: '\w'
+      scope: k.s
+  deep:
+    - meta_scope: g.deep
+    - match: 'h'
+      scope: k.h
+      pop: 2
+      set: sub
+    - match: '\w'
+      scope: k.p
+";
+        const HOST: &str = r"%YAML 1.2
+---
+name: Host
+scope: source.host
+version: VERSION
+contexts:
+  main:
+    - match: '<'
+      scope: k.open
+      embed: scope:source.guest
+      embed_scope: e.s
+      escape: '>'
+      escape_captures:
+        0: k.close
+    - match: '\w'
+      scope: k.c
+";
+        #[rustfmt::skip]
+        let answers: &[(&str, &str, &[&str])] = &[
+            ("1", "<wdaw> c", &[
+                "source.host k.open",
+                "source.host e.s source.guest k.w",
+                "source.host e.s source.guest g.sub k.d",
+                "source.host e.s g.sub k.s",
+                "source.host e.s g.sub k.s",
+                "source.host k.close",
+                "source.host",
+                "source.host k.c",
+            ]),
+            ("1", "<wepw> c", &[
+                "source.host k.open",
+                "source.host e.s source.guest k.w",
+                "source.host e.s source.guest g.deep k.e",
+                "source.host e.s source.guest g.deep k.p",
+                "source.host e.s source.guest g.deep k.p",
+                "source.host k.close",
+                "source.host",
+                "source.host k.c",
+            ]),
+            ("1", "<wehw>c c", &[
+                "source.host k.open",
+                "source.host e.s source.guest k.w",
+                "source.host e.s source.guest g.deep k.e",
+                "source.host e.s source.guest g.deep g.sub k.h",
+                "source.host e.s g.sub k.s",
+                "source.host k.close",
+                "source.host k.c",
+                "source.host",
+                "source.host k.c",
+            ]),
+            ("2", "<wdaw> c", &[
+                "source.host k.open",
+                "source.host e.s k.w",
+                "source.host e.s g.sub k.d",
+                "source.host e.s g.sub k.s",
+                "source.host e.s g.sub k.s",
+                "source.host k.close",
+                "source.host",
+                "source.host k.c",
+            ]),
+            ("2", "<wepw> c", &[
+                "source.host k.open",
+                "source.host e.s k.w",
+                "source.host e.s g.deep k.e",
+                "source.host e.s g.deep k.p",
+                "source.host e.s g.deep k.p",
+                "source.host k.close",
+                "source.host",
+                "source.host k.c",
+            ]),
+            ("2", "<wehw>c c", &[
+                "source.host k.open",
+                "source.host e.s k.w",
+                "source.host e.s g.deep k.e",
+                "source.host e.s g.deep g.sub k.h",
+                "source.host e.s g.sub k.s",
+                "source.host k.close",
+                "source.host k.c",
+                "source.host",
+                "source.host k.c",
+            ]),
+        ];
+        for (version, text, columns) in answers {
+            let set = set_of(&[GUEST, &HOST.replace("VERSION", version)]);
+            let ours = rows_at(&set, "Host", text, 0);
+            assert_eq!(
+                ours[..columns.len()],
+                **columns,
+                "version {version}: {text}"
+            );
+        }
+    }
+
+    /// "the highlighting engine will not rewind more than 128 lines when a fail
+    /// occurs", says the documentation; Sublime Text 4214 rewinds from as far as
+    /// it was asked, a hundred thousand lines.
+    #[test]
+    fn a_fail_rewinds_past_the_documented_128_lines() {
         let far = one("contexts:\n  main:\n    - match: '(?=a)'\n      branch_point: bp\n      branch: [first, second]\n  first:\n    - meta_scope: m.first\n    - match: 'a'\n      scope: k.first\n    - match: 'q'\n      scope: k.q\n      fail: bp\n  second:\n    - meta_scope: m.second\n    - match: 'a'\n      scope: k.second\n");
         let set = set_of(&[&far]);
         let reading = |gap: usize| {
             let text = format!("a\n{}q\n", "n\n".repeat(gap));
             rows_at(&set, "Doc", &text, 0)[0].clone()
         };
-        assert_eq!(reading(0), "source.lang m.second k.second");
-        assert_eq!(
-            reading(127),
-            "source.lang m.second k.second",
-            "127 lines is within the bound"
-        );
-        assert_eq!(
-            reading(128),
-            "source.lang m.first k.first",
-            "128 is past it"
-        );
-        assert_eq!(reading(400), "source.lang m.first k.first");
+        for gap in [0, 127, 128, 400, 4000] {
+            assert_eq!(reading(gap), "source.lang m.second k.second", "{gap} lines");
+        }
     }
 
     #[test]

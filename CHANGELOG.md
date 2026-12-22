@@ -44,6 +44,10 @@
 - `css_for_theme_with_class_style` leaves out a rule no CSS selector can stand for, which used to break the rules round it, and writes a colour's alpha
 - Metadata merged into a built set through `into_builder` adds to what the set says of a scope rather than replacing it, and what of a `.tmPreferences` cannot be read is in `warnings()` rather than on stderr
 - `find_syntax_by_first_line` passes over a pattern the engine cannot compile rather than panicking, and `find_syntax_for_file` reads a first line that is not UTF-8
+- A version 1 syntax that leaves its `main` by a `set`, where a version 2 host's `embed_scope` stands in for its scope, no longer takes the host's root scope with it: Rails HTML after Ruby's `__END__`
+- A `fail` rewinds as far as 4096 lines rather than 128, which Sublime Text does not stop at whatever its documentation says; `ParseState::rewind_lines` sets how far
+- A file's syntax is looked for by its whole name, then by what follows each of its dots, in the case it is written in first, as in Sublime Text: `a.css.erb` is CSS (Rails) and `main.C` is C++. `SyntaxSet::find_syntax_by_file_name` asks for a name alone
+- `syntest` runs the scope assertions of a file with options in its header, such as `reindent`, rather than skipping it
 - A panic inside `with_scope_repo` no longer makes every later use of a scope panic
 - `as_latex_escaped` of no runs is empty rather than a lone `}`
 
@@ -85,6 +89,7 @@
 - A pattern with backreferences is compiled once while the captures it refers to stay the same, not once per token
 - A pattern that is only a literal, such as `\(`, `;` or `(?=\))`, is answered by its prefilter without running the engine
 - So are the empty pattern and a lookahead for one character of a class, such as the `(?=\S)` most contexts of Sublime's definitions end on, up to a line's first character past ASCII
+- Building a set takes about a third less time, for a dump a fortieth larger: contexts are compressed at zlib's default level rather than its best
 - What characters a line holds is worked out once, and a pattern whose every match needs one it does not have is passed over without being read: parsing takes about a fifth fewer cycles
 - A highlighter asks a theme's selectors of more than one scope again only when a scope one of them names is pushed: highlighting with Solarized takes a third of the time
 - `SyntaxDefinition::load_from_str` no longer holds the scope repository while it compiles patterns, so definitions load in parallel
