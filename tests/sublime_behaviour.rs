@@ -3158,6 +3158,9 @@ contexts:
             ("- match: '{{nothing}}a'\n      scope: k.a", true),
             ("- match: 'a'\n      scope: k.a\n      embed: empty", true),
             ("- match: ''\n      push: nowhere", false),
+            ("- match: 'a('\n      scope: k.a", false),
+            ("- match: 'a'\n      scope: k.a\n      embed: empty\n      escape: '('", false),
+            ("- match: 'a'\n      scope: k.a\n      push:\n        - match: 'z('\n        - match: ''\n          pop: 1", true),
             ("- meta_scope:", false),
             ("- clear_scopes: 0", false),
             ("- comment: no rule", false),
@@ -3174,6 +3177,21 @@ contexts:
                 assert!(columns[1].ends_with("k.b"), "{rule}: {columns:?}");
             }
         }
+    }
+
+    /// Of a child too, where the pattern may be its parent's, broken by a
+    /// variable of its own.
+    #[test]
+    fn a_pattern_an_extends_breaks_costs_its_rule() {
+        let base = "name: Base\nscope: source.base\nvariables:\n  v: a\ncontexts:\n  main:\n    - match: '{{v}}'\n      scope: k.a\n    - match: 'b'\n      scope: k.b\n";
+        let child = "name: Child\nscope: source.child\nextends: Base.sublime-syntax\nfirst_line_match: '{{v}}'\nvariables:\n  v: 'a('\n";
+        let set = set_of(&[base, child]);
+        assert_eq!(rows_at(&set, "Base", "ab", 0)[0], "source.base k.a");
+        assert_eq!(
+            rows_at(&set, "Child", "ab", 0)[..2],
+            ["source.child", "source.child k.b"]
+        );
+        assert_eq!(set.warnings().len(), 2, "{:?}", set.warnings());
     }
 
     /// Past ASCII too, on every engine.
