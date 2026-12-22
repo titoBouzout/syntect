@@ -965,6 +965,7 @@ pub syntect::parsing::syntax_definition::SyntaxDefinition::variables: std::colle
 pub syntect::parsing::syntax_definition::SyntaxDefinition::version: u32
 impl syntect::parsing::syntax_definition::SyntaxDefinition
 pub fn syntect::parsing::syntax_definition::SyntaxDefinition::load_from_str(s: &str, fallback_name: core::option::Option<&str>) -> core::result::Result<syntect::parsing::syntax_definition::SyntaxDefinition, syntect::parsing::ParseSyntaxError>
+pub fn syntect::parsing::syntax_definition::SyntaxDefinition::load_with_warnings(s: &str, fallback_name: core::option::Option<&str>) -> core::result::Result<(syntect::parsing::syntax_definition::SyntaxDefinition, alloc::vec::Vec<alloc::string::String>), syntect::parsing::ParseSyntaxError>
 impl core::clone::Clone for syntect::parsing::syntax_definition::SyntaxDefinition
 pub fn syntect::parsing::syntax_definition::SyntaxDefinition::clone(&self) -> syntect::parsing::syntax_definition::SyntaxDefinition
 impl core::cmp::Eq for syntect::parsing::syntax_definition::SyntaxDefinition
@@ -1041,7 +1042,6 @@ impl core::marker::Unpin for syntect::parsing::ParseScopeError
 impl core::panic::unwind_safe::RefUnwindSafe for syntect::parsing::ParseScopeError
 impl core::panic::unwind_safe::UnwindSafe for syntect::parsing::ParseScopeError
 #[non_exhaustive] pub enum syntect::parsing::ParseSyntaxError
-pub syntect::parsing::ParseSyntaxError::BadClearScopes(alloc::string::String)
 pub syntect::parsing::ParseSyntaxError::BadFileRef
 pub syntect::parsing::ParseSyntaxError::EmptyFile
 pub syntect::parsing::ParseSyntaxError::InvalidScope(syntect::parsing::ParseScopeError)
@@ -1382,6 +1382,7 @@ pub syntect::parsing::SyntaxDefinition::variables: std::collections::hash::map::
 pub syntect::parsing::SyntaxDefinition::version: u32
 impl syntect::parsing::syntax_definition::SyntaxDefinition
 pub fn syntect::parsing::syntax_definition::SyntaxDefinition::load_from_str(s: &str, fallback_name: core::option::Option<&str>) -> core::result::Result<syntect::parsing::syntax_definition::SyntaxDefinition, syntect::parsing::ParseSyntaxError>
+pub fn syntect::parsing::syntax_definition::SyntaxDefinition::load_with_warnings(s: &str, fallback_name: core::option::Option<&str>) -> core::result::Result<(syntect::parsing::syntax_definition::SyntaxDefinition, alloc::vec::Vec<alloc::string::String>), syntect::parsing::ParseSyntaxError>
 impl core::clone::Clone for syntect::parsing::syntax_definition::SyntaxDefinition
 pub fn syntect::parsing::syntax_definition::SyntaxDefinition::clone(&self) -> syntect::parsing::syntax_definition::SyntaxDefinition
 impl core::cmp::Eq for syntect::parsing::syntax_definition::SyntaxDefinition

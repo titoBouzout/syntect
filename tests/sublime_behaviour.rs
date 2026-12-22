@@ -3,6 +3,7 @@
 
 mod sublime_text {
     use serde_json::Value;
+    use std::path::Path;
     use syntect::parsing::{ParseState, ScopeStack, SyntaxDefinition, SyntaxSet, SyntaxSetBuilder};
 
     /// A set holding just these definitions, linked.
@@ -3072,6 +3073,129 @@ contexts:
             let seen = columns(&set, "DupScope", line);
             assert_eq!(seen[2], trigger, "the trigger of {line:?}");
             assert_eq!(seen[3], tail, "the target of {line:?}");
+        }
+    }
+
+    /// Every definition of `testdata/sublime_probes/answers.json` against what
+    /// Sublime Text 4214 made of it: each way in and out of a context, one of
+    /// another syntax included, in both versions and in each mixed with the
+    /// other; what `extends` merges; references by path; and file names.
+    #[test]
+    fn the_probes_come_out_as_sublime_text_answered_them() {
+        let answers: Value =
+            serde_json::from_str(include_str!("../testdata/sublime_probes/answers.json")).unwrap();
+        let folder = Path::new(env!("CARGO_TARGET_TMPDIR")).join("sublime_answers");
+        let mut wrong = Vec::new();
+        for (id, case) in answers.as_object().unwrap() {
+            let root = folder.join(id);
+            for (name, text) in case["files"].as_object().unwrap() {
+                let name = match name.ends_with(".sublime-settings") {
+                    true => name.clone(),
+                    false => format!("{name}.sublime-syntax"),
+                };
+                let path = root.join("Packages").join(id).join(name);
+                std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+                let text = text.as_str().unwrap();
+                std::fs::write(path, text.replace("{DIR}", &format!("Packages/{id}"))).unwrap();
+            }
+            let set = SyntaxSet::load_from_folder(&root).unwrap();
+            for (name, wanted) in case["names"].as_object().into_iter().flatten() {
+                let found = set.find_syntax_by_file_name(name).map(|s| s.name.as_str());
+                if wanted.as_str() != Some("Plain Text") && found != wanted.as_str() {
+                    wrong.push(format!("{id}: {name} is {found:?}, not {wanted}"));
+                }
+            }
+            let Some(text) = case["text"].as_str() else {
+                continue;
+            };
+            let path = format!(
+                "Packages/{id}/{}.sublime-syntax",
+                case["syntax"].as_str().unwrap()
+            );
+            let syntax = &set.find_syntax_by_path(&path).expect("it loads").name;
+            let ours: Vec<String> = text
+                .split_inclusive('\n')
+                .enumerate()
+                .flat_map(|(row, line)| {
+                    let mut columns = rows_at(&set, syntax, text, row);
+                    columns.truncate(line.len());
+                    columns
+                })
+                .collect();
+            let theirs = case["scopes"].as_array().unwrap().iter().flat_map(|run| {
+                let scopes = run[1].as_str().unwrap();
+                std::iter::repeat_n(scopes, run[0].as_u64().unwrap() as usize)
+            });
+            if let Some((at, (ours, theirs))) = ours
+                .iter()
+                .zip(theirs)
+                .enumerate()
+                .find(|(_, (ours, theirs))| ours.as_str() != *theirs)
+            {
+                wrong.push(format!("{id}, {text:?} at {at}: {ours}, not {theirs}"));
+            }
+        }
+        assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+    }
+
+    /// Sublime Text refuses each of these definitions, and its file has no
+    /// colour at all. Here the rest of it works, and a warning says what does not.
+    #[test]
+    fn a_mistake_costs_a_definition_only_itself() {
+        let other = "    - match: 'b'\n      scope: k.b\n";
+        for (rule, coloured) in [
+            ("- match: 'a'\n      scope: k.a\n      push: nowhere", true),
+            ("- match: 'a'\n      scope: k.a\n      set: nowhere", true),
+            (
+                "- match: 'a'\n      scope: k.a\n      push: [nowhere, nowhere]",
+                true,
+            ),
+            (
+                "- match: 'a'\n      scope: k.a\n      push: M.sublime-syntax#at_all",
+                true,
+            ),
+            ("- match: 'a'\n      scope: k.a\n      fail: nobody", true),
+            ("- match: '{{nothing}}a'\n      scope: k.a", true),
+            ("- match: 'a'\n      scope: k.a\n      embed: empty", true),
+            ("- match: ''\n      push: nowhere", false),
+            ("- meta_scope:", false),
+            ("- clear_scopes: 0", false),
+            ("- comment: no rule", false),
+        ] {
+            for version in [1, 2] {
+                let text = format!("name: M\nscope: source.m\nversion: {version}\ncontexts:\n  main:\n    {rule}\n{other}  empty:\n    - match: 'b'\n      scope: k.b\n      pop: 1\n");
+                let folder = Path::new(env!("CARGO_TARGET_TMPDIR")).join("mistakes");
+                std::fs::create_dir_all(&folder).unwrap();
+                std::fs::write(folder.join("M.sublime-syntax"), text).unwrap();
+                let set = SyntaxSet::load_from_folder(&folder).unwrap();
+                assert_eq!(set.warnings().len(), 1, "{rule}: {:?}", set.warnings());
+                let columns = rows_at(&set, "M", "ab", 0);
+                assert_eq!(columns[0].ends_with("k.a"), coloured, "{rule}: {columns:?}");
+                assert!(columns[1].ends_with("k.b"), "{rule}: {columns:?}");
+            }
+        }
+    }
+
+    /// Past ASCII too, on every engine.
+    #[test]
+    fn posix_classes_hold_what_unicode_says() {
+        for (class, text) in [
+            ("space", "\u{3000}"),
+            ("blank", "\u{a0}"),
+            ("punct", "«"),
+            ("word", "é"),
+            ("cntrl", "\u{85}"),
+            ("punct", "$"),
+            ("punct", "~"),
+        ] {
+            let set = set_of(&[&format!(
+                "name: P\nscope: source.p\ncontexts:\n  main:\n    - match: '[[:{class}:]]'\n      scope: k.x\n"
+            )]);
+            assert_eq!(
+                rows_at(&set, "P", text, 0)[0],
+                "source.p k.x",
+                "{class} {text:?}"
+            );
         }
     }
 }

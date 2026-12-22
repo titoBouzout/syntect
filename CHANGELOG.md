@@ -28,7 +28,7 @@
 - A `captures:` group is coloured where it overlaps the match, a lookaround's included, rather than dropped at load ([#648])
 - A version 2 target's `clear_scopes` clears its trigger once for itself and once for each context after it up to the next that clears, every target in turn, pop counts included, as Sublime Text does ([#670])
 - `ParseLineOutput::replayed` names each line once, with its last reading ([#655])
-- A `clear_scopes` of 0 or below, `false` or a string is `ParseSyntaxError::BadClearScopes`, as Sublime Text refuses it; a fraction is cut to its whole part
+- A `clear_scopes` of 0 or below, `false` or a string clears nothing, with a warning; a fraction is cut to its whole part
 - `ThemeSettings` gains the 22 global settings Sublime Text documents that it did not read, among them `gutter_foreground_highlight` ([#515]); `CornerStyle` and two `ParseThemeError` variants are new
 - The dump format changed again: a syntax's links to other syntaxes, and a theme's settings
 - Lines are parsed with their `\n`, as Sublime Text parses them: `SyntaxSet::load_defaults_nonewlines`, its dump, `ClassedHTMLGenerator::parse_html_for_line` and the rewriting of patterns for lines without one are removed, and `SyntaxDefinition::load_from_str` and `SyntaxSetBuilder::add_from_folder` lose their `lines_include_newline` argument ([#394]). `SyntaxSet::load_from_folder` loads for lines with their `\n`, where it loaded for lines without
@@ -47,6 +47,16 @@
 - A version 1 syntax that leaves its `main` by a `set`, where a version 2 host's `embed_scope` stands in for its scope, no longer takes the host's root scope with it: Rails HTML after Ruby's `__END__`
 - A `fail` rewinds as far as 4096 lines rather than 128, which Sublime Text does not stop at whatever its documentation says; `ParseState::rewind_lines` sets how far
 - A file's syntax is looked for by its whole name, then by what follows each of its dots, in the case it is written in first, as in Sublime Text: `a.css.erb` is CSS (Rails) and `main.C` is C++. `SyntaxSet::find_syntax_by_file_name` asks for a name alone
+- `extends` with several parents merges what each syntax of the lineage declares itself, child, first parent, second parent and base: every `meta_prepend` and `meta_append` met on the way applies, and the first parent has a variable or a context two of them declare. A meta key both sides give is the later rule's, and `main` keeps its parent's `meta_content_scope`
+- An inline context of a parent is no longer replaced by the child's where a context is prepended or appended to
+- `Packages/A/B.sublime-syntax` in a `push`, `set`, `embed` or `include` finds that file, whatever its `name`, and `ContextReference::File`'s `name` is the path as written
+- What is embedded and pops before its `escape` leaves nothing to match until that, rather than the rules of what embeds it
+- `pop: N` past the bottom of the stack leaves the file's scope; with an `embed` it panicked
+- `main` named by a rule of a syntax entered from another brings that syntax's scope, and a file's first `main` keeps its `meta_scope`
+- The trigger of a version 1 `pop: N` with a `push` keeps the `meta_content_scope` it is in, and a version 1 escape in a file's `main` the file's scope
+- The `extensions` of an `X.sublime-settings` beside the definitions claim files for `X` before any `file_extensions`: `.h` is C++
+- A capture's number may be in quotes; `[[:space:]]`, `[[:blank:]]`, `[[:word:]]`, `[[:cntrl:]]` and `[[:punct:]]` match past ASCII on fancy-regex, and `$` in a `first_line_match` before the newline
+- A mistake Sublime Text refuses a definition for costs only the rule it is in, with a warning in `SyntaxSet::warnings` or from the new `SyntaxDefinition::load_with_warnings`: a context, variable or branch point there is not, an empty `meta_scope` or context, a `clear_scopes` of nothing, an `embed` with no `escape`, an item that is no rule, a child of another version than its parent
 - `syntest` runs the scope assertions of a file with options in its header, such as `reindent`, rather than skipping it
 - A panic inside `with_scope_repo` no longer makes every later use of a scope panic
 - `as_latex_escaped` of no runs is empty rather than a lone `}`
