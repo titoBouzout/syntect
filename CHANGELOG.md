@@ -124,7 +124,7 @@
 - A pattern that ignores case is read for its literals with case kept, and each reading of a pattern is parsed once: a language's first colours no longer wait on long case-insensitive keyword lists
 - The prefilter reads `\<` and `\>` as the literal brackets Oniguruma reads, not as word boundaries
 - A `\xHH` above `\x7f` is the code point, as Sublime Text reads it: Batch File's `\xFF` delimiter and Vue Component's C1 controls match, where Oniguruma read a byte
-- Add `SyntaxSet::warm` and `Regex::compile_for`, which unpack a syntax and compile its patterns ahead of use, so a caller that knows a syntax is coming can pay for its first colours from another thread
+- Add `SyntaxSet::warm` and `Regex::compile_for`, which unpack a syntax and compile its patterns, the escapes of its embeds among them, ahead of use, so a caller that knows a syntax is coming can pay for its first colours from another thread
 - The prefilter folds case as Oniguruma does (`(?i)ss` matches `ß`), and a cloned `ParseState` keeps its search cache's line numbering
 - A pushed scope's style reads only the theme selectors filed under its first atom
 - A matched rule runs its own operation instead of a clone of it
