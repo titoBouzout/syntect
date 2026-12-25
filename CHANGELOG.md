@@ -76,6 +76,7 @@
 - Add `warnings()` API on `SyntaxSetBuilder` and `SyntaxSet` to replace `eprintln!` warnings with programmatic access [#619]
 - Add `ParseState::parse_line_with_limit` and `ParseState::parse_line_with_timeout`, which return an error instead of continuing once a line has taken more than the given number of tokens or time [#202]
 - Add `ParseState::is_equivalent_to`, which tells whether two states will parse further input identically regardless of how many lines each has consumed [#731]
+- Add `ParseState::is_inert`, which tells that no further line can change a state or have any operations, so a cache of states by line can skip to any later one
 - Add `SyntaxSet::forget_contexts`, `SyntaxSet::forget_all_contexts` and `SyntaxSet::is_materialized`, so a long-running process can drop the unpacked contexts and compiled regexes of syntaxes it no longer uses
 - Pass every syntax test in `testdata/Packages`, bumped to v4206-2, on both regex engines: 414 failing columns and eight panics before. Fixes [#59] and [#631] [#705]
 - Fix the parser's `branch`/`fail` and cross-line replay, `extends` and prototypes, `pop: N` combined with `set`, `push`, `branch` or `embed`, the order of `clear_scopes`, `embed`/`escape`, and the `version: 1` behaviours [#705]
